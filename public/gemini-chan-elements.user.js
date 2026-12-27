@@ -23,7 +23,7 @@
   const FALLBACK_ASSET_BASE =
     'https://raw.githubusercontent.com/OrangeOrcaDraws/gemini-chan-theme/' + UPSTREAM_THEME_SHA + '/assets';
   const FALLBACK_CATGIRL_SHEET_URL =
-    'https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/assets/catgirl-sheet.webp';
+    'https://raw.githubusercontent.com/12202106/antigravity-elements/main/assets/catgirl-sheet.webp';
 
   const STORAGE_KEY = 'agy_gemini_elements_settings_v1';
   const CUSTOM_THEMES_STORAGE_KEY = 'agy_custom_agent_themes_v1';

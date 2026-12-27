@@ -1,4 +1,4 @@
-# antigravity-snow-pwa
+# antigravity-elements
 
 [English](./README.md) | 简体中文
 
@@ -49,8 +49,8 @@ iOS 主屏幕 PWA 不运行 Safari 扩展，而 Shadowrocket 的 `NEPacketTunnel
 
 1. 安装 **Tampermonkey**、**Userscripts** 或 **Stay**。
 2. 点击直接安装：
-   - [完整版（`v4.1.0`）](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/antigravity-remote-snow.user.js)（主题 + 粒子 + 猫娘桌宠）
-   - [独立主题版（`v2.1.0`）](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/gemini-chan-elements.user.js)（纯主题）
+   - [完整版（`v4.1.0`）](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/antigravity-remote-snow.user.js)（主题 + 粒子 + 猫娘桌宠）
+   - [独立主题版（`v2.1.0`）](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/gemini-chan-elements.user.js)（纯主题）
 3. 打开 `https://antigravity.google.com/` 即可生效。
 
 ### iOS / iPadOS PWA（Cloudflare Workers + Shadowrocket）

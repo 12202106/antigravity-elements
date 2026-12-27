@@ -1,4 +1,4 @@
-# antigravity-snow-pwa
+# antigravity-elements
 
 English | [简体中文](./README.zh-CN.md)
 
@@ -49,8 +49,8 @@ To stay well under that limit, Shadowrocket only runs a ~1.9 KB loader (`sr-load
 
 1. Install **Tampermonkey**, **Userscripts**, or **Stay**.
 2. Click to install directly:
-   - [All-in-One (`v4.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/antigravity-remote-snow.user.js) (themes + particles + catgirl pet)
-   - [Standalone Elements (`v2.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/gemini-chan-elements.user.js) (themes only)
+   - [All-in-One (`v4.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/antigravity-remote-snow.user.js) (themes + particles + catgirl pet)
+   - [Standalone Elements (`v2.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/gemini-chan-elements.user.js) (themes only)
 3. Open `https://antigravity.google.com/`.
 
 ### iOS / iPadOS PWA (Cloudflare Workers + Shadowrocket)

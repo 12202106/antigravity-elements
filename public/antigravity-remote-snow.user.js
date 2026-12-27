@@ -1847,7 +1847,7 @@
 
   const CATGIRL_CELL_PX = 160;
   const DEFAULT_CATGIRL_SHEET_URL =
-    'https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/assets/catgirl-sheet.webp';
+    'https://raw.githubusercontent.com/12202106/antigravity-elements/main/assets/catgirl-sheet.webp';
 
   function getCatDrawSize(catSize, isCompact, style) {
     const k = catSize === 'sm' || catSize === 'lg' ? catSize : 'md';

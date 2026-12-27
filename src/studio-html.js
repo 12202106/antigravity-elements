@@ -408,7 +408,7 @@ export function buildStudioHtml(origin) {
             <div class="pv-sidebar">
               <div style="font-size:11px;font-weight:700;opacity:.75;margin-bottom:4px;">Antigravity</div>
               <div class="pv-nav-item active">+ New Chat</div>
-              <div class="pv-nav-item">antigravity-snow-pwa</div>
+              <div class="pv-nav-item">antigravity-elements</div>
               <div class="pv-nav-item">Agent /theme Studio</div>
               <div class="pv-nav-item">Cloudflare Workers</div>
             </div>
