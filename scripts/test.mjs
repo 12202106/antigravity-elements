@@ -326,7 +326,7 @@ async function test(name, fn) {
   console.log(`  ✓ ${name}`);
 }
 
-console.log('Running antigravity-snow-pwa v4.1.0-beta.8 automated verification suite...\n');
+console.log('Running antigravity-snow-pwa v4.1.0 automated verification suite...\n');
 
 // 1. Build artifact & Shadowrocket RAM budget checks
 await test('Build artifacts exist and Shadowrocket loaders stay under 2.2 KB', () => {
@@ -380,7 +380,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.0-beta.8');
+  assert.equal(health.version, '4.1.0');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -552,13 +552,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.0-beta.8',
+      expectedVersion: '2.1.0',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.0-beta.8',
+      expectedVersion: '4.1.0',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -807,10 +807,9 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.ok(api, `${t.rel} should expose window.${t.key}`);
     assert.equal(api.version, t.expectedVersion);
 
-    // Top-right Beta Build Badge must appear on beta builds
+    // Top-right Beta Build Badge must be omitted on stable builds
     const betaBadge = win.document.body.children.find((n) => n && n.id === 'agy-beta-badge');
-    assert.ok(betaBadge, `${t.rel} should render top-right #agy-beta-badge on beta builds`);
-    assert.equal(betaBadge.textContent, 'v' + t.expectedVersion);
+    assert.equal(betaBadge, undefined, `${t.rel} must not render #agy-beta-badge on stable builds`);
 
     // Astronomical Solar Sunrise/Sunset verification (Tokyo Dec 27 winter & June 21 summer)
     const tokyoNoonWinter = api.getSolarSchedule(new Date(2026, 11, 27, 11, 56, 0), 'Asia/Tokyo', 540);

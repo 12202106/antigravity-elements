@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity Remote Control 4.1 Elements, Christmas, Agent /theme & Gemini Catgirl FX
 // @namespace    https://antigravity.google.com/
-// @version      4.1.0-beta.8
+// @version      4.1.0
 // @description  在 iPhone / iPad 与桌面网页版 Antigravity 上实现全站跨明暗主题适配（Carbon / Neon / Helium / 圣诞夜 + 时区日出日落自动昼夜切换 + 聊天阅读护眼遮罩与高对比代码/链接 + Agent /theme 自动投用）、分模式粒子引擎、精简分页菜单、中英双语切换与高清 6 态 Gemini 猫娘桌宠。
 // @author       Antigravity
 // @match        https://antigravity.google.com/*
@@ -7864,7 +7864,7 @@
       window.setTimeout(() => scheduleReconcile(true), 40);
       window.setTimeout(() => scheduleReconcile(true), 240);
     };
-    const BUILD_VERSION = '4.1.0-beta.8';
+    const BUILD_VERSION = '4.1.0';
     let betaBadgeEl = null;
     if (/(?:beta|alpha|rc)/i.test(BUILD_VERSION)) {
       betaBadgeEl = createEl('div', {

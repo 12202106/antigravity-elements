@@ -387,7 +387,7 @@ export function buildStudioHtml(origin) {
 <body>
   <div class="shell">
     <div class="topbar">
-      <h1>✦ Gemini-chan Elements Studio <span style="font-size:12px;opacity:.65;font-weight:500;">v4.1 Pre-release · 🎄 Christmas &amp; Agent /theme</span></h1>
+      <h1>✦ Gemini-chan Elements Studio <span style="font-size:12px;opacity:.65;font-weight:500;">v4.1.0 · Christmas &amp; Agent /theme</span></h1>
       <a href="/">← 返回安装首页</a>
     </div>
 

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Gemini-chan Elements & Agent /theme Studio (Carbon / Neon / Helium / Christmas + AI Auto-Theme)
 // @namespace    https://antigravity.google.com/
-// @version      2.1.0-beta.8
-// @description  v4.1 Pre-release: 复刻 @OrangeOrcaDraws 的 Gemini-chan Elements（Carbon 06 C / Neon 10 Ne / Helium 02 He）并新增 🎄 Christmas（25 Xm）圣诞主题、时区日出日落自动昼夜切换、聊天阅读护眼遮罩与高对比代码/链接、全站跨深浅色自适应、中英双语紧凑菜单与 Agent /theme 自动投用。
+// @version      2.1.0
+// @description  复刻 @OrangeOrcaDraws 的 Gemini-chan Elements（Carbon 06 C / Neon 10 Ne / Helium 02 He）并新增 Christmas（25 Xm）圣诞主题、时区日出日落自动昼夜切换、聊天阅读遮罩与高对比代码/链接、全站跨深浅色自适应、中英双语紧凑菜单与 Agent /theme 自动投用。
 // @author       Antigravity (Ported from OrangeOrcaDraws/gemini-chan-theme)
 // @match        https://antigravity.google.com/*
 // @run-at       document-idle
@@ -4166,7 +4166,7 @@
       checkSolarAuto(false);
       scheduleRefresh(true);
     };
-    const BUILD_VERSION = '2.1.0-beta.8';
+    const BUILD_VERSION = '2.1.0';
     let betaBadgeEl = null;
     if (/(?:beta|alpha|rc)/i.test(BUILD_VERSION)) {
       betaBadgeEl = createEl('div', {

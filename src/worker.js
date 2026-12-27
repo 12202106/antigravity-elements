@@ -308,7 +308,7 @@ function buildIndexHtml(origin) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Antigravity 4.1 Pre-release · Elements + Christmas + Agent /theme</title>
+  <title>Antigravity 4.1 · Elements + Christmas + Agent /theme</title>
   <style>
     :root { color-scheme: dark light; }
     body {
@@ -396,22 +396,22 @@ function buildIndexHtml(origin) {
 </head>
 <body>
   <div class="wrap">
-    <h1>✦ Antigravity 4.1 (Pre-release) · 全站跨深浅色 + 🎄 圣诞 + 双语紧凑菜单</h1>
+    <h1>✦ Antigravity 4.1 · 全站跨深浅色 + 圣诞主题 + 日出日落自适应</h1>
     <div style="margin-bottom: 10px;">
-      <span class="badge">v4.1.0-beta.8 Pre-release</span>
+      <span class="badge">v4.1.0</span>
       <span class="badge">全站跨深浅色自适应</span>
-      <span class="badge">🎄 25 Xm 圣诞主题</span>
-      <span class="badge">EN / 中文 双语</span>
-      <span class="badge">紧凑标签菜单</span>
+      <span class="badge">25 Xm 圣诞主题</span>
+      <span class="badge">EN / 中文</span>
+      <span class="badge">日出日落昼夜切换</span>
       <span class="badge">Shadowrocket ~1.9KB</span>
     </div>
-    <div class="sub">全面适配白底黑字 / 黑底白字跨模式切换，覆盖背景、左侧边栏、右侧文件栏、顶部工具栏及 Automations / Plugins / Remote Control 子页；粒子脊与霜花随元素主题切换（非雪模式不再出现白色积雪）；新增北欧松林暖金 🎄 Christmas 圣诞主题与中英双语紧凑分组菜单。</div>
+    <div class="sub">适配白底黑字 / 黑底白字跨模式切换，覆盖背景、侧边栏、右侧文件栏、顶部工具栏及 Automations / Plugins / Remote Control / Settings；粒子脊与霜花随主题切换；内置 Christmas 圣诞主题与中英双语紧凑分组菜单。</div>
     <div style="margin-bottom: 14px;">
-      <a class="btn" href="${origin}/studio" style="background:linear-gradient(105deg,#2d8a5e,#c9383e,#f4c44e);">🎨 打开可视化主题工坊 (/studio) · 试玩 🎄 圣诞主题与 Agent JSON 实验室</a>
+      <a class="btn" href="${origin}/studio" style="background:linear-gradient(105deg,#2d8a5e,#c9383e,#f4c44e);">打开主题工坊 (/studio) · 预览主题与 Agent JSON</a>
     </div>
 
     <div class="card">
-      <strong>1. Gemini-chan Elements + 🎄 Christmas 独立版（轻量无粒子 · 推荐纯主题用户）</strong>
+      <strong>1. Gemini-chan Elements + Christmas 独立版（轻量无粒子）</strong>
       <div class="tiles">
         <a class="tile" href="shadowrocket://install?module=${encodeURIComponent(elementsCarbonUrl)}">
           <span class="tile-sym">06 C</span>
@@ -429,46 +429,46 @@ function buildIndexHtml(origin) {
           <div class="tile-bar" style="background:linear-gradient(105deg,#42b4e6,#3b71dc,#e4b457)"></div>
         </a>
         <a class="tile" href="shadowrocket://install?module=${encodeURIComponent(elementsChristmasUrl)}">
-          <span class="tile-sym">🎄 25 Xm</span>
+          <span class="tile-sym">25 Xm</span>
           <span class="tile-sub">Christmas · 松林暖金</span>
           <div class="tile-bar" style="background:linear-gradient(105deg,#2d8a5e,#f4c44e,#d94348)"></div>
         </a>
       </div>
       <div>
-        <a class="btn btn-neon" href="${srElementsInstallUrl}">Shadowrocket 一键安装 Elements</a>
+        <a class="btn btn-neon" href="${srElementsInstallUrl}">Shadowrocket 安装 Elements</a>
         <a class="btn btn-sec" href="${elementsUserScriptUrl}">安装油猴脚本 (.user.js)</a>
         <a class="btn btn-sec" href="${elementsModuleUrl}">查看 .sgmodule</a>
       </div>
       <code>${elementsModuleUrl}</code>
       <div style="font-size: 12px; opacity: 0.76; margin-top: 8px;">
-        支持边缘参数预设：<code>?theme=christmas&amp;lang=en&amp;pet=1&amp;autoApply=1</code> · 内联备用：<a href="${elementsInlineUrl}" style="color:#93c5fd;">gemini-elements-inline.sgmodule</a>
+        支持 URL 参数预设：<code>?theme=christmas&amp;lang=en&amp;pet=1&amp;autoApply=1</code> · 内联备用：<a href="${elementsInlineUrl}" style="color:#93c5fd;">gemini-elements-inline.sgmodule</a>
       </div>
     </div>
 
     <div class="card">
-      <strong>2. All-in-One v4.1 旗舰版（全站跨深浅色 + 圣诞/元素主题 + 模式联动粒子 + 6 态猫娘）</strong>
+      <strong>2. All-in-One v4.1 完整版（主题 + 模式联动粒子 + 6 态猫娘）</strong>
       <div style="margin-top: 10px;">
-        <a class="btn" href="${srInstallUrl}">Shadowrocket 一键安装旗舰版</a>
+        <a class="btn" href="${srInstallUrl}">Shadowrocket 安装完整版</a>
         <a class="btn btn-sec" href="${userScriptUrl}">安装油猴脚本 (.user.js)</a>
         <a class="btn btn-sec" href="${moduleUrl}">查看 .sgmodule</a>
       </div>
       <code>${moduleUrl}</code>
       <div style="font-size: 12.5px; opacity: 0.78; margin-top: 8px;">
-        支持全参数预设（例：<code>?theme=christmas&amp;particles=christmas&amp;lang=en&amp;autoApply=1</code>）。已安装旧版模块的用户在 Shadowrocket 更新模块后强刷 PWA 即可生效 v4.1.0-beta.8！
+        支持全参数预设（例：<code>?theme=christmas&amp;particles=christmas&amp;lang=en&amp;autoApply=1</code>）。更新模块后刷新 PWA 即可使用 v4.1.0。
       </div>
     </div>
 
     <div class="card">
-      <strong>3. 防 Jetsam 杀后台与边缘加速架构</strong>
+      <strong>3. 防 Jetsam 杀后台与边缘缓存</strong>
       <ul>
-        <li><strong>Shadowrocket 仅 ~1.9KB</strong>：全路径覆盖 HTML 导航路由（含对话/子页），自动 3 次重试，限制 <code>max-size=262144</code>，跳过全部 <code>/_/</code> RPC 流与静态文件。</li>
-        <li><strong>Agent 主题严格白名单沙箱</strong>：只解析合法十六进制/RGBA 色值、透明度与枚举动效名，零原始 CSS/JS/HTML 注入。</li>
-        <li><strong>Cloudflare 边缘缓存 2K 动态 SVG</strong>：<code>/themes/*.svg</code> 边缘代理并缓存 7 天（带 CORS + ETag），由 WebKit 独立进程按需拉取，不占代理内存。</li>
+        <li><strong>Shadowrocket 引导脚本约 1.9KB</strong>：匹配 HTML 路由（含对话与子页），支持自动重试与网络恢复，<code>max-size=262144</code>，跳过 <code>/_/</code> RPC 流与静态文件。</li>
+        <li><strong>Agent 主题白名单校验</strong>：只解析合法十六进制/RGBA 色值、透明度与枚举动效名，不注入原始 CSS/JS/HTML。</li>
+        <li><strong>边缘缓存动态 SVG</strong>：<code>/themes/*.svg</code> 由 Worker 代理并缓存 7 天（CORS + ETag），由 WebKit 独立进程拉取。</li>
       </ul>
       <div style="margin-top: 10px; font-size: 12.5px; opacity: 0.8;">
-        <div>极简引导脚本：<code>${loaderUrl}</code></div>
+        <div>引导脚本：<code>${loaderUrl}</code></div>
         <div style="margin-top: 6px;">压缩引擎：<code>${snowUrl}</code></div>
-        <div style="margin-top: 6px;">内联备用模块：<a href="${srInlineInstallUrl}" style="color:#93c5fd;">一键安装</a><code>${inlineModuleUrl}</code></div>
+        <div style="margin-top: 6px;">内联备用模块：<a href="${srInlineInstallUrl}" style="color:#93c5fd;">安装</a><code>${inlineModuleUrl}</code></div>
       </div>
     </div>
   </div>
@@ -495,7 +495,7 @@ export default {
         {
           ok: true,
           service: 'antigravity-snow-pwa',
-          version: '4.1.0-beta.8',
+          version: '4.1.0',
           themesUpstreamSha: THEME_UPSTREAM_SHA,
           sizes: {
             srLoaderBytes: SR_LOADER_TEMPLATE.length,

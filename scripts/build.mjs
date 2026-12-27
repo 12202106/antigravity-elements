@@ -63,7 +63,7 @@ const { prefix: srInlinePrefix, suffix: srInlineSuffix } = makeSrInlineWrapper('
 const { prefix: srElementsInlinePrefix, suffix: srElementsInlineSuffix } = makeSrInlineWrapper('data-agy-sr-elements');
 
 const moduleLoaderTemplate = `#!name=Antigravity 4.1 Elements, Christmas, Agent /theme & Catgirl (iOS PWA)
-#!desc=v4.1 Pre-release: 全站跨深浅色自适应 + Christmas 圣诞主题 + 中英双语 + 紧凑三标签菜单 + 模式联动粒子脊 + Agent /theme 自动投用 + 6 态猫娘; 极低内存引导脚本, 自动跳过 /_/ RPC 与静态资源.
+#!desc=全站跨深浅色自适应 + Christmas 圣诞主题 + 日出日落自动昼夜 + 中英双语紧凑菜单 + 模式联动粒子脊 + Agent /theme 自动投用 + 6 态猫娘; 极低内存引导脚本, 自动跳过 /_/ RPC 与静态资源.
 #!system=ios
 
 [Script]
@@ -74,7 +74,7 @@ hostname = %APPEND% antigravity.google.com
 `;
 
 const moduleInlineTemplate = `#!name=Antigravity 4.1 Elements, Christmas, Agent /theme & Catgirl (Inline)
-#!desc=v4.1 Pre-release 内联注入备用版 (仅当 Safari 无法直连 Cloudflare 时使用), 自动跳过 /_/ RPC 与静态资源.
+#!desc=v4.1.0 内联注入备用版 (仅当 Safari 无法直连 Cloudflare 时使用), 自动跳过 /_/ RPC 与静态资源.
 #!system=ios
 
 [Script]
@@ -85,7 +85,7 @@ hostname = %APPEND% antigravity.google.com
 `;
 
 const elementsModuleLoaderTemplate = `#!name=Gemini-chan Elements 2.1 + Christmas & Agent /theme (iOS PWA)
-#!desc=v4.1 Pre-release: Carbon/Neon/Helium + Christmas 圣诞主题 + 全站跨深浅色自适应 + 中英双语紧凑菜单 + Agent /theme 自动投用; 极低内存引导脚本.
+#!desc=Carbon/Neon/Helium + Christmas 圣诞主题 + 日出日落自动昼夜 + 全站跨深浅色自适应 + 中英双语紧凑菜单 + Agent /theme 自动投用; 极低内存引导脚本.
 #!system=ios
 
 [Script]
@@ -109,7 +109,7 @@ hostname = %APPEND% antigravity.google.com
 const srInlineMinJs = srInlinePrefix + JSON.stringify(snowBundle.minJs) + srInlineSuffix;
 const srElementsInlineMinJs = srElementsInlinePrefix + JSON.stringify(elementsBundle.minJs) + srElementsInlineSuffix;
 
-// Public artifacts (All-in-One v4.1.0-beta.8)
+// Public artifacts (All-in-One v4.1.0)
 fs.writeFileSync(path.join(publicDir, 'antigravity-remote-snow.user.js'), snowBundle.fullSource, 'utf8');
 fs.writeFileSync(path.join(publicDir, 'snow.min.js'), snowBundle.minJs, 'utf8');
 fs.writeFileSync(path.join(publicDir, 'catgirl-sheet.webp'), catgirlWebpBuf);
@@ -125,7 +125,7 @@ fs.writeFileSync(
   'utf8'
 );
 
-// Public artifacts (Standalone Gemini-chan Elements v2.1.0-beta.8)
+// Public artifacts (Standalone Gemini-chan Elements v2.1.0)
 fs.writeFileSync(path.join(publicDir, 'gemini-chan-elements.user.js'), elementsBundle.fullSource, 'utf8');
 fs.writeFileSync(path.join(publicDir, 'elements.min.js'), elementsBundle.minJs, 'utf8');
 fs.writeFileSync(
@@ -165,7 +165,7 @@ fs.writeFileSync(path.join(srcDir, 'generated-assets.js'), generatedAssetsModule
 console.log('Deduplicated build complete:');
 console.log(' - sr-loader.js (Shadowrocket RAM):', Buffer.byteLength(srLoaderTemplate), 'bytes');
 console.log(' - sr-elements-loader.js (Shadowrocket RAM):', Buffer.byteLength(srElementsLoaderTemplate), 'bytes');
-console.log(' - snow.min.js (All-in-One v4.1.0-beta.8):', Buffer.byteLength(snowBundle.minJs), 'bytes');
-console.log(' - elements.min.js (Standalone Elements v2.1.0-beta.8):', Buffer.byteLength(elementsBundle.minJs), 'bytes');
+console.log(' - snow.min.js (All-in-One v4.1.0):', Buffer.byteLength(snowBundle.minJs), 'bytes');
+console.log(' - elements.min.js (Standalone Elements v2.1.0):', Buffer.byteLength(elementsBundle.minJs), 'bytes');
 console.log(' - catgirl-sheet.webp:', catgirlWebpBuf.length, 'bytes');
 console.log(' - src/generated-assets.js:', Buffer.byteLength(generatedAssetsModule), 'bytes');
