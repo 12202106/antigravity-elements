@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity Remote Control 4.1 Elements, Christmas, Agent /theme & Gemini Catgirl FX
 // @namespace    https://antigravity.google.com/
-// @version      4.1.0-beta.7
+// @version      4.1.0-beta.8
 // @description  在 iPhone / iPad 与桌面网页版 Antigravity 上实现全站跨明暗主题适配（Carbon / Neon / Helium / 圣诞夜 + 时区日出日落自动昼夜切换 + 聊天阅读护眼遮罩与高对比代码/链接 + Agent /theme 自动投用）、分模式粒子引擎、精简分页菜单、中英双语切换与高清 6 态 Gemini 猫娘桌宠。
 // @author       Antigravity
 // @match        https://antigravity.google.com/*
@@ -4230,6 +4230,8 @@
     }
 
     let harmonizedNodes = [];
+    const harmonizedNodeSet = new Set();
+    let lastHarmonizeThemeSig = '';
     let origThemeColorMeta = null;
     let lastHarmonizeAt = 0;
 
@@ -4392,15 +4394,25 @@
         } catch (_) {}
       }
       transparentNodes = [];
-      for (let i = 0; i < harmonizedNodes.length; i++) {
+      harmonizedNodeSet.forEach((n) => {
         try {
-          harmonizedNodes[i].removeAttribute('data-agy-el-surface');
-          harmonizedNodes[i].removeAttribute('data-agy-el-ink');
-          harmonizedNodes[i].removeAttribute('data-agy-el-border');
-          harmonizedNodes[i].removeAttribute('data-agy-el-accent');
+          n.removeAttribute('data-agy-el-surface');
+          n.removeAttribute('data-agy-el-ink');
+          n.removeAttribute('data-agy-el-border');
+          n.removeAttribute('data-agy-el-accent');
+          n.removeAttribute('data-agy-el-page-hdr');
         } catch (_) {}
-      }
+      });
+      harmonizedNodeSet.clear();
       harmonizedNodes = [];
+      lastHarmonizeThemeSig = '';
+    }
+
+    function recordHarmonizedNode(el) {
+      if (!harmonizedNodeSet.has(el)) {
+        harmonizedNodeSet.add(el);
+        harmonizedNodes.push(el);
+      }
     }
 
     function isOwnExtensionNode(el) {
@@ -4430,11 +4442,35 @@
       return false;
     }
 
+    function isCircularPrimaryActionBtn(el, r, cs, bgInfo, wantDark) {
+      if (!el || !bgInfo || bgInfo.a < 0.65) return false;
+      const tag = (el.tagName || '').toLowerCase();
+      const role = (el.getAttribute && el.getAttribute('role')) || '';
+      if (tag !== 'button' && role !== 'button') return false;
+      if (r.width < 24 || r.width > 54 || r.height < 24 || r.height > 54) return false;
+      const cls = typeof el.className === 'string' ? el.className : '';
+      const rad = Number.parseFloat((cs && cs.borderTopLeftRadius) || '0') || 0;
+      if (rad < 12 && cls.indexOf('rounded-full') === -1) return false;
+      return (!wantDark && bgInfo.lum < 0.28) || (wantDark && bgInfo.lum > 0.78);
+    }
+
     function harmonizeSingleElement(el, vpW, vpH, wantDark, allowOffscreen) {
       if (!el || el.nodeType !== 1 || isOwnExtensionNode(el)) return false;
       const r = el.getBoundingClientRect();
       if (r.width < 1.5 || r.height < 1.5) return false;
       if (!allowOffscreen && (r.bottom < -40 || r.top > vpH + 120)) return false;
+
+      // Idempotent fast-path: never strip/re-evaluate already harmonized nodes under the same theme (eliminates CSS transition oscillation!)
+      if (harmonizedNodeSet.has(el)) {
+        const curSurf = el.getAttribute && el.getAttribute('data-agy-el-surface');
+        if (curSurf === 'page-header' || curSurf === 'row-glass') {
+          const wantSurf = isAncestorScrolled(el) ? 'row-glass' : 'page-header';
+          if (curSurf !== wantSurf && el.hasAttribute && el.hasAttribute('data-agy-el-page-hdr')) {
+            el.setAttribute('data-agy-el-surface', wantSurf);
+          }
+        }
+        return true;
+      }
 
       const tag = (el.tagName || '').toLowerCase();
       const role = (el.getAttribute && el.getAttribute('role')) || '';
@@ -4469,14 +4505,14 @@
           }
           if (svgAnim) {
             el.setAttribute('data-agy-el-accent', 'spinner-svg');
-            harmonizedNodes.push(el);
+            recordHarmonizedNode(el);
             return true;
           }
         } else if ((isAnimated || isSpinnerClass) && r.width <= 12 && r.height <= 12 && (tag === 'span' || tag === 'div')) {
           const dotBg = parseCssColorInfo(cs.backgroundColor);
           if (dotBg && dotBg.a >= 0.05) {
             el.setAttribute('data-agy-el-accent', 'spinner-dot');
-            harmonizedNodes.push(el);
+            recordHarmonizedNode(el);
             return true;
           }
         }
@@ -4491,13 +4527,16 @@
           (r.width >= vpW * 0.32 && r.height <= 140 && (r.top <= 110 || r.bottom >= vpH - 220));
         if (isFadeOverlay) {
           el.setAttribute('data-agy-el-surface', 'fade');
-          harmonizedNodes.push(el);
+          recordHarmonizedNode(el);
           return true;
         }
       }
 
-      // 1. Background surface harmonization (skip vibrant accent buttons/badges where chroma > 0.22)
+      // 1. Background surface harmonization (skip vibrant accent buttons/badges & solid circular Voice/Send action buttons)
       const bgInfo = parseCssColorInfo(cs.backgroundColor);
+      if (isCircularPrimaryActionBtn(el, r, cs, bgInfo, wantDark)) {
+        return true;
+      }
       if (bgInfo && bgInfo.a >= 0.08 && bgInfo.sat <= 0.22 && tag !== 'code' && tag !== 'svg') {
         const metaStr = cls + ' ' + testId + ' ' + slot;
         const topRadius = Number.parseFloat(cs.borderTopLeftRadius || '0') || 0;
@@ -4661,6 +4700,7 @@
           el.setAttribute('data-agy-el-surface', 'active-pill');
           touched = true;
         } else if (isPageTopHeader) {
+          el.setAttribute('data-agy-el-page-hdr', '1');
           el.setAttribute('data-agy-el-surface', isAncestorScrolled(el) ? 'row-glass' : 'page-header');
           touched = true;
         } else if (isStickyOrListBar) {
@@ -4679,8 +4719,14 @@
         if (!bgInfo || bgInfo.a < 0.2) {
           const btnAnc = el.closest && el.closest('button, [role="button"], a');
           if (btnAnc && btnAnc !== el) {
-            const btnBg = parseCssColorInfo(window.getComputedStyle(btnAnc).backgroundColor);
-            if (btnBg && btnBg.a >= 0.2 && btnBg.sat > 0.22) insideVibrantBtn = true;
+            const btnCs = window.getComputedStyle(btnAnc);
+            const btnBg = parseCssColorInfo(btnCs.backgroundColor);
+            if (
+              (btnBg && btnBg.a >= 0.2 && btnBg.sat > 0.22) ||
+              isCircularPrimaryActionBtn(btnAnc, btnAnc.getBoundingClientRect(), btnCs, btnBg, wantDark)
+            ) {
+              insideVibrantBtn = true;
+            }
           }
         } else if (bgInfo.sat > 0.22) {
           insideVibrantBtn = true;
@@ -4720,7 +4766,7 @@
         }
       }
 
-      if (touched) harmonizedNodes.push(el);
+      if (touched) recordHarmonizedNode(el);
       return true;
     }
 
@@ -4781,7 +4827,11 @@
       if (!forceHarmonize && now - lastHarmonizeAt < 150) return;
       lastHarmonizeAt = now;
 
-      clearTransparent();
+      const themeSig = activeEl.key + ':' + activeEl.mode;
+      if (lastHarmonizeThemeSig && lastHarmonizeThemeSig !== themeSig) {
+        clearTransparent();
+      }
+      lastHarmonizeThemeSig = themeSig;
 
       const anchor =
         document.querySelector('[data-testid="autoscroll-viewport"]') ||
@@ -5749,8 +5799,8 @@
       '}',
       '#agy-beta-badge {',
       '  position: fixed;',
-      '  top: calc(env(safe-area-inset-top, 0px) + 3px);',
-      '  right: calc(env(safe-area-inset-right, 0px) + 8px);',
+      '  top: calc(env(safe-area-inset-top, 0px) + 12px);',
+      '  right: calc(env(safe-area-inset-right, 0px) + 114px);',
       '  z-index: 2147482950;',
       '  pointer-events: none;',
       '  user-select: none;',
@@ -7814,7 +7864,7 @@
       window.setTimeout(() => scheduleReconcile(true), 40);
       window.setTimeout(() => scheduleReconcile(true), 240);
     };
-    const BUILD_VERSION = '4.1.0-beta.7';
+    const BUILD_VERSION = '4.1.0-beta.8';
     let betaBadgeEl = null;
     if (/(?:beta|alpha|rc)/i.test(BUILD_VERSION)) {
       betaBadgeEl = createEl('div', {
@@ -7839,12 +7889,8 @@
         scheduleReconcile(true);
       }, 360);
     };
-    const onAnimFinish = () => {
-      scheduleReconcile(false);
-    };
     document.addEventListener('visibilitychange', onVisChange);
     document.addEventListener('pointerup', onInteractiveTap, { passive: true, capture: true });
-    document.addEventListener('transitionend', onAnimFinish, { passive: true, capture: true });
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('focus', onPageShow);
     window.addEventListener('popstate', onRouteChange);
@@ -7943,7 +7989,6 @@
         window.clearInterval(solarTimer);
         document.removeEventListener('visibilitychange', onVisChange);
         document.removeEventListener('pointerup', onInteractiveTap, { capture: true });
-        document.removeEventListener('transitionend', onAnimFinish, { capture: true });
         window.removeEventListener('pageshow', onPageShow);
         window.removeEventListener('focus', onPageShow);
         window.removeEventListener('popstate', onRouteChange);

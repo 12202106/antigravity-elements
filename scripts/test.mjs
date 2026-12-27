@@ -326,7 +326,7 @@ async function test(name, fn) {
   console.log(`  ✓ ${name}`);
 }
 
-console.log('Running antigravity-snow-pwa v4.1.0-beta.7 automated verification suite...\n');
+console.log('Running antigravity-snow-pwa v4.1.0-beta.8 automated verification suite...\n');
 
 // 1. Build artifact & Shadowrocket RAM budget checks
 await test('Build artifacts exist and Shadowrocket loaders stay under 2.2 KB', () => {
@@ -380,7 +380,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.0-beta.7');
+  assert.equal(health.version, '4.1.0-beta.8');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -552,13 +552,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.0-beta.7',
+      expectedVersion: '2.1.0-beta.8',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.0-beta.7',
+      expectedVersion: '4.1.0-beta.8',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -659,6 +659,9 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     mockOffscreenBottomSheet.setAttribute('data-vaul-drawer', '');
     mockOffscreenBottomSheet.className = 'rounded-t-2xl bg-white';
     mockOffscreenBottomSheet.getBoundingClientRect = () => ({ left: 0, top: 860, right: 1280, bottom: 1320, width: 1280, height: 460 });
+    const mockVoiceActionBtn = win.document.createElement('button');
+    mockVoiceActionBtn.className = 'rounded-full voice-dictation-btn';
+    mockVoiceActionBtn.getBoundingClientRect = () => ({ left: 1120, top: 730, right: 1156, bottom: 766, width: 36, height: 36 });
     const mockDarkBlueLink = win.document.createElement('a');
     mockDarkBlueLink.getBoundingClientRect = () => ({ left: 100, top: 300, right: 320, bottom: 320, width: 220, height: 20 });
     const mockDiffGreen = win.document.createElement('span');
@@ -680,6 +683,7 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
       mockSettingsWindow,
       mockSpinnerSvg,
       mockSpinnerDot,
+      mockVoiceActionBtn,
       mockDarkBlueLink,
       mockDiffGreen,
       mockOklchSidebarItem,
@@ -753,6 +757,14 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
           borderTopWidth: '0px',
         };
       }
+      if (el === mockVoiceActionBtn) {
+        return {
+          backgroundColor: 'rgb(18, 20, 26)',
+          color: 'rgb(255, 255, 255)',
+          borderTopLeftRadius: '9999px',
+          borderTopWidth: '0px',
+        };
+      }
       if (el === mockDarkBlueLink) {
         return {
           backgroundColor: 'rgba(0, 0, 0, 0)',
@@ -788,6 +800,7 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.ok(code.includes('max-width: none !important;'), `${t.rel} must set max-width: none !important on backdrop img to defeat Tailwind img clamp`);
     assert.ok(code.includes('.agy-el-scrim'), `${t.rel} must include dynamic chat reading scrim`);
     assert.ok(code.includes('[data-vaul-drawer]'), `${t.rel} must include instant zero-flash mobile bottom-sheet CSS`);
+    assert.equal(code.includes("'transitionend'"), false, `${t.rel} must never bind global transitionend (causes CSS color oscillation flicker)`);
     vm.runInContext(code, ctx, { filename: t.rel });
 
     const api = win[t.key];
@@ -843,7 +856,7 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(safe.particles, 'auto');
     assert.equal(safe.label.includes('\n'), false);
 
-    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + beta.7 fixes
+    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + beta.7/beta.8 fixes
     api[t.setThemeMethod]('christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element'), 'christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element-mode'), 'dark');
@@ -862,6 +875,31 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockOklchSidebarItem.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse oklch() sidebar text and rescue dark-on-dark items`);
     assert.equal(mockOklchActivePill.getAttribute('data-agy-el-surface'), 'active-pill', `${t.rel} must parse oklch() white active sidebar pill and retheme it`);
     assert.equal(mockOklchActivePill.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse color(srgb) text inside active sidebar pill`);
+
+    // Same-theme idempotency: repeat rescan MUST NOT strip/re-add attributes (prevents center logo & button flicker!)
+    let strippedDuringSameTheme = false;
+    const origRemoveAttr = mockHeading.removeAttribute.bind(mockHeading);
+    mockHeading.removeAttribute = (k) => {
+      if (k === 'data-agy-el-ink') strippedDuringSameTheme = true;
+      return origRemoveAttr(k);
+    };
+    (api.reconcile || api.refresh)();
+    assert.equal(strippedDuringSameTheme, false, `${t.rel} must NOT strip data-agy-el-ink during same-theme rescan`);
+    mockHeading.removeAttribute = origRemoveAttr;
+
+    // Circular solid black Voice/Dictation button must remain intact under Light Helium theme (no gray washout!)
+    api[t.setThemeMethod]('helium');
+    assert.equal(
+      mockVoiceActionBtn.getAttribute('data-agy-el-surface'),
+      null,
+      `${t.rel} must preserve solid circular Voice/Dictation action button on light Helium theme`
+    );
+    assert.equal(
+      mockVoiceActionBtn.getAttribute('data-agy-el-ink'),
+      null,
+      `${t.rel} must preserve crisp white icon ink on solid circular Voice/Dictation action button`
+    );
+    api[t.setThemeMethod]('christmas');
 
     // Zero-flash synchronous pre-paint harmonization of offscreen sliding mobile bottom sheet
     api.harmonizeAddedNodes([{ addedNodes: [mockOffscreenBottomSheet] }]);
