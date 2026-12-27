@@ -326,7 +326,7 @@ async function test(name, fn) {
   console.log(`  ✓ ${name}`);
 }
 
-console.log('Running antigravity-snow-pwa v4.1.0-beta.5 automated verification suite...\n');
+console.log('Running antigravity-snow-pwa v4.1.0-beta.6 automated verification suite...\n');
 
 // 1. Build artifact & Shadowrocket RAM budget checks
 await test('Build artifacts exist and Shadowrocket loaders stay under 2.2 KB', () => {
@@ -373,7 +373,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.0-beta.5');
+  assert.equal(health.version, '4.1.0-beta.6');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -545,13 +545,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.0-beta.5',
+      expectedVersion: '2.1.0-beta.6',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.0-beta.5',
+      expectedVersion: '4.1.0-beta.6',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -635,7 +635,23 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     mockDarkBlueLink.getBoundingClientRect = () => ({ left: 100, top: 300, right: 320, bottom: 320, width: 220, height: 20 });
     const mockDiffGreen = win.document.createElement('span');
     mockDiffGreen.getBoundingClientRect = () => ({ left: 100, top: 340, right: 160, bottom: 360, width: 60, height: 20 });
-    const mockNodes = [mockSidebar, mockHeading, mockVibrantBtn, mockFadeOverlay, mockStickyBar, mockDarkBlueLink, mockDiffGreen];
+    const mockOklchSidebarItem = win.document.createElement('a');
+    mockSidebar.appendChild(mockOklchSidebarItem);
+    mockOklchSidebarItem.getBoundingClientRect = () => ({ left: 12, top: 120, right: 240, bottom: 152, width: 228, height: 32 });
+    const mockOklchActivePill = win.document.createElement('a');
+    mockSidebar.appendChild(mockOklchActivePill);
+    mockOklchActivePill.getBoundingClientRect = () => ({ left: 12, top: 160, right: 240, bottom: 194, width: 228, height: 34 });
+    const mockNodes = [
+      mockSidebar,
+      mockHeading,
+      mockVibrantBtn,
+      mockFadeOverlay,
+      mockStickyBar,
+      mockDarkBlueLink,
+      mockDiffGreen,
+      mockOklchSidebarItem,
+      mockOklchActivePill,
+    ];
     win.document.body.querySelectorAll = () => mockNodes;
     win.getComputedStyle = (el) => {
       if (el === mockSidebar) {
@@ -675,6 +691,20 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
         return {
           backgroundColor: 'rgba(0, 0, 0, 0)',
           color: 'rgb(74, 222, 128)',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockOklchSidebarItem) {
+        return {
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          color: 'oklch(0.37 0.013 258.338)',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockOklchActivePill) {
+        return {
+          backgroundColor: 'oklch(0.967 0.003 264.542)',
+          color: 'color(srgb 0.12 0.14 0.18)',
           borderTopWidth: '0px',
         };
       }
@@ -734,7 +764,7 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(safe.particles, 'auto');
     assert.equal(safe.label.includes('\n'), false);
 
-    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + Fade Gradient + Sticky Row Glass + Dark Blue Link Rescue
+    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + Fade Gradient + Sticky Row Glass + Dark Blue Link + OKLCH Sidebar Rescue
     api[t.setThemeMethod]('christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element'), 'christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element-mode'), 'dark');
@@ -745,6 +775,9 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockStickyBar.getAttribute('data-agy-el-surface'), 'row-glass', `${t.rel} must soften opaque sticky/project headers into translucent row-glass`);
     assert.equal(mockDarkBlueLink.getAttribute('data-agy-el-ink'), 'link', `${t.rel} must rescue dark blue links/inline-code on dark themes`);
     assert.equal(mockDiffGreen.getAttribute('data-agy-el-ink'), null, `${t.rel} must preserve readable green diff counts (+212)`);
+    assert.equal(mockOklchSidebarItem.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse oklch() sidebar text and rescue dark-on-dark items`);
+    assert.equal(mockOklchActivePill.getAttribute('data-agy-el-surface'), 'active-pill', `${t.rel} must parse oklch() white active sidebar pill and retheme it`);
+    assert.equal(mockOklchActivePill.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse color(srgb) text inside active sidebar pill`);
 
     api.setLang('en');
     assert.equal(api.getLang(), 'en');

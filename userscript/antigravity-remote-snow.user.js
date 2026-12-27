@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity Remote Control 4.1 Elements, Christmas, Agent /theme & Gemini Catgirl FX
 // @namespace    https://antigravity.google.com/
-// @version      4.1.0-beta.5
+// @version      4.1.0-beta.6
 // @description  在 iPhone / iPad 与桌面网页版 Antigravity 上实现全站跨明暗主题适配（Carbon / Neon / Helium / 圣诞夜 + 时区日出日落自动昼夜切换 + 聊天阅读护眼遮罩与高对比代码/链接 + Agent /theme 自动投用）、分模式粒子引擎、精简分页菜单、中英双语切换与高清 6 态 Gemini 猫娘桌宠。
 // @author       Antigravity
 // @match        https://antigravity.google.com/*
@@ -4187,21 +4187,126 @@
     let origThemeColorMeta = null;
     let lastHarmonizeAt = 0;
 
+    const colorParseCache = new Map();
+    let colorProbeCtx = null;
+
+    function buildColorInfo(r, g, b, a) {
+      const cr = Math.max(0, Math.min(255, r));
+      const cg = Math.max(0, Math.min(255, g));
+      const cb = Math.max(0, Math.min(255, b));
+      const ca = Math.max(0, Math.min(1, Number.isFinite(a) ? a : 1));
+      const maxC = Math.max(cr, cg, cb) / 255;
+      const minC = Math.min(cr, cg, cb) / 255;
+      const sat = maxC - minC; // perceptual chroma in [0, 1] so dark slate/zinc (#0f172a) stays neutral
+      const lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
+      return { r: cr, g: cg, b: cb, a: ca, lum, sat };
+    }
+
+    function parseAlphaToken(tok) {
+      if (tok === undefined || tok === null || tok === '') return 1;
+      const s = String(tok).trim();
+      if (s.endsWith('%')) return Number.parseFloat(s) / 100;
+      return Number.parseFloat(s);
+    }
+
+    function oklabToSrgb(L, a, b) {
+      const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+      const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+      const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+      const l = l_ * l_ * l_;
+      const m = m_ * m_ * m_;
+      const s = s_ * s_ * s_;
+      const lr = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+      const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+      const lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+      const enc = (x) => {
+        const c = Math.max(0, Math.min(1, x));
+        return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255);
+      };
+      return [enc(lr), enc(lg), enc(lb)];
+    }
+
     function parseCssColorInfo(str) {
       if (!str || typeof str !== 'string') return null;
-      const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+      const key = str.trim();
+      if (!key || key === 'transparent' || key === 'none') return null;
+      if (colorParseCache.has(key)) return colorParseCache.get(key);
+      let res = null;
+
+      // 1. rgb(...) / rgba(...) — supports both comma and CSS Color 4 space/slash syntax
+      let m = key.match(
+        /^rgba?\(\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i
+      );
       if (m) {
-        const r = Number(m[1]);
-        const g = Number(m[2]);
-        const b = Number(m[3]);
-        const a = m[4] === undefined ? 1 : Number(m[4]);
-        const maxC = Math.max(r, g, b) / 255;
-        const minC = Math.min(r, g, b) / 255;
-        const sat = maxC - minC; // perceptual chroma in [0, 1] so dark slate/zinc (#0f172a) stays neutral
-        const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-        return { r, g, b, a, lum, sat };
+        const ch = (v) => (v.endsWith('%') ? (Number.parseFloat(v) / 100) * 255 : Number.parseFloat(v));
+        res = buildColorInfo(ch(m[1]), ch(m[2]), ch(m[3]), parseAlphaToken(m[4]));
       }
-      return null;
+
+      // 2. color(srgb r g b [/ a])
+      if (!res) {
+        m = key.match(
+          /^color\(\s*srgb\s+([-+]?[\d.]+%?)\s+([-+]?[\d.]+%?)\s+([-+]?[\d.]+%?)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i
+        );
+        if (m) {
+          const ch = (v) => (v.endsWith('%') ? (Number.parseFloat(v) / 100) * 255 : Number.parseFloat(v) * 255);
+          res = buildColorInfo(ch(m[1]), ch(m[2]), ch(m[3]), parseAlphaToken(m[4]));
+        }
+      }
+
+      // 3. oklch(L C H [/ a]) — Tailwind v4 default computed color format on Safari/WebKit!
+      if (!res) {
+        m = key.match(
+          /^oklch\(\s*([\d.]+%?)\s+([\d.]+%?)\s+([-+]?[\d.]+|none)(?:deg|rad|turn|grad)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/i
+        );
+        if (m) {
+          const L = m[1].endsWith('%') ? Number.parseFloat(m[1]) / 100 : Number.parseFloat(m[1]);
+          const C = m[2].endsWith('%') ? (Number.parseFloat(m[2]) / 100) * 0.4 : Number.parseFloat(m[2]);
+          const H = m[3].toLowerCase() === 'none' ? 0 : Number.parseFloat(m[3]);
+          const rad = (H * Math.PI) / 180;
+          const rgb = oklabToSrgb(L, C * Math.cos(rad), C * Math.sin(rad));
+          res = buildColorInfo(rgb[0], rgb[1], rgb[2], parseAlphaToken(m[4]));
+        }
+      }
+
+      // 4. oklab(L a b [/ a])
+      if (!res) {
+        m = key.match(
+          /^oklab\(\s*([\d.]+%?)\s+([-+]?[\d.]+%?)\s+([-+]?[\d.]+%?)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i
+        );
+        if (m) {
+          const L = m[1].endsWith('%') ? Number.parseFloat(m[1]) / 100 : Number.parseFloat(m[1]);
+          const oa = m[2].endsWith('%') ? (Number.parseFloat(m[2]) / 100) * 0.4 : Number.parseFloat(m[2]);
+          const ob = m[3].endsWith('%') ? (Number.parseFloat(m[3]) / 100) * 0.4 : Number.parseFloat(m[3]);
+          const rgb = oklabToSrgb(L, oa, ob);
+          res = buildColorInfo(rgb[0], rgb[1], rgb[2], parseAlphaToken(m[4]));
+        }
+      }
+
+      // 5. Universal Canvas 2D fallback for lab(), lch(), color(display-p3 ...), hsl(), etc.
+      if (!res) {
+        try {
+          if (!colorProbeCtx && typeof document !== 'undefined' && document.createElement) {
+            const c = document.createElement('canvas');
+            c.width = 1;
+            c.height = 1;
+            colorProbeCtx = c.getContext && c.getContext('2d', { willReadFrequently: true });
+          }
+          if (colorProbeCtx && typeof colorProbeCtx.getImageData === 'function') {
+            colorProbeCtx.clearRect(0, 0, 1, 1);
+            colorProbeCtx.fillStyle = '#000000';
+            colorProbeCtx.fillStyle = key;
+            colorProbeCtx.fillRect(0, 0, 1, 1);
+            const px = colorProbeCtx.getImageData(0, 0, 1, 1).data;
+            if (px && px.length >= 4) {
+              res = buildColorInfo(px[0], px[1], px[2], px[3] / 255);
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (colorParseCache.size > 512) colorParseCache.clear();
+      colorParseCache.set(key, res);
+      return res;
     }
 
     function syncThemeColorMeta(colorStr) {
@@ -4309,7 +4414,7 @@
 
       // Full-App Surface & Cross-Mode Contrast Harmonizer:
       // Adapts background, left sidebar, right file/artifact panel, top toolbar,
-      // sticky list/project bars, Automations / Plugins / Remote Control / Projects pages & cross-mode text contrast!
+      // sticky list/project bars, active sidebar pills, Automations / Plugins / Remote Control / Projects pages & cross-mode text contrast!
       if (!document.body || typeof document.body.querySelectorAll !== 'function') return;
       const vpW = (window.visualViewport && window.visualViewport.width) || window.innerWidth || 1280;
       const vpH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 800;
@@ -4388,6 +4493,16 @@
           const isInChatStream = Boolean(
             el.closest && el.closest('[data-testid="turn-cards-container"], [data-testid="agent-response"]')
           );
+          const isInsideSidebar =
+            !isModal &&
+            !isToolbar &&
+            !isSidePanel &&
+            !isFullCanvas &&
+            r.height >= 24 &&
+            r.height <= 64 &&
+            r.width <= vpW * 0.45 &&
+            ((r.left <= 36 && r.right <= vpW * 0.42 && r.top >= 50) ||
+              Boolean(el.closest && el.closest('aside, nav, [role="navigation"], [data-agy-el-surface="sidebar"]')));
           const isStickyOrListBar =
             !isModal &&
             !isToolbar &&
@@ -4430,6 +4545,9 @@
             touched = true;
           } else if (isFullCanvas) {
             el.setAttribute('data-agy-el-surface', 'canvas');
+            touched = true;
+          } else if (isInsideSidebar && isOpposingBg) {
+            el.setAttribute('data-agy-el-surface', 'active-pill');
             touched = true;
           } else if (isStickyOrListBar) {
             el.setAttribute('data-agy-el-surface', 'row-glass');
@@ -5290,8 +5408,14 @@
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="sidebar"] {',
       '  background-color: var(--agy-el-sidebar-glass) !important;',
       '  border-color: var(--agy-el-border) !important;',
+      '  color: var(--agy-el-fg);',
       '  backdrop-filter: blur(14px);',
       '  -webkit-backdrop-filter: blur(14px);',
+      '}',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="active-pill"] {',
+      '  background-color: color-mix(in srgb, var(--agy-el-brand) 22%, var(--agy-el-card-strong-glass)) !important;',
+      '  border-color: var(--agy-el-card-border-strong) !important;',
+      '  color: var(--agy-el-fg) !important;',
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="row-glass"] {',
       '  background-color: var(--agy-el-row-glass) !important;',
@@ -6759,22 +6883,20 @@
         // Solar Auto Day/Night toggle + live timezone sunrise/sunset status card
         const solarToggleInput = createEl('input', {
           type: 'checkbox',
-          checked: Boolean(settings.solarAuto),
-          onChange: () => {
-            settings.solarAuto = solarToggleInput.checked;
-            if (settings.solarAuto) applySolarToSettings(settings);
-            saveSettings(settings);
-            onSettingsChanged();
-            reopen();
-          },
+          className: 'agy-us-pop-switch',
+        });
+        solarToggleInput.checked = Boolean(settings.solarAuto);
+        solarToggleInput.addEventListener('change', () => {
+          settings.solarAuto = solarToggleInput.checked;
+          if (settings.solarAuto) applySolarToSettings(settings);
+          saveSettings(settings);
+          onSettingsChanged();
+          reopen();
         });
         children.push(
-          createEl('label', { className: 'agy-us-row' }, [
+          createEl('label', { className: 'agy-us-pop-row' }, [
             createEl('span', { textContent: t('solarToggle') }),
-            createEl('span', { className: 'agy-us-switch' }, [
-              solarToggleInput,
-              createEl('span', { className: 'agy-us-slider' }),
-            ]),
+            solarToggleInput,
           ])
         );
         if (settings.solarAuto) {
@@ -7299,7 +7421,7 @@
 
     // Expose tiny diagnostic handle
     window[INSTANCE_KEY] = {
-      version: '4.1.0-beta.5',
+      version: '4.1.0-beta.6',
       reconcile: reconcileComposers,
       computeSolarSchedule,
       getSolarSchedule: (d, tz, off) => computeSolarSchedule(d, tz, off),
