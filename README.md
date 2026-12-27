@@ -8,6 +8,10 @@ Themes, composer particles, and a Gemini catgirl pet for [Antigravity](https://a
 
 Works as a regular userscript (Tampermonkey / Userscripts / Stay) or via Shadowrocket MITM + Cloudflare Workers for iOS PWAs where Safari extensions don't load.
 
+| 10 Ne · Neon (Dark) | 02 He · Helium (Light) |
+| :---: | :---: |
+| ![Neon Dark Theme](./docs/screenshots/preview-neon.webp) | ![Helium Light Theme](./docs/screenshots/preview-helium.webp) |
+
 ## Editions
 
 - **All-in-One (`v4.1.0`)**: `userscript/antigravity-remote-snow.user.js` / `/antigravity-snow.sgmodule`
@@ -44,7 +48,9 @@ To stay well under that limit, Shadowrocket only runs a ~1.9 KB loader (`sr-load
 ### Browser / Safari (Userscript)
 
 1. Install **Tampermonkey**, **Userscripts**, or **Stay**.
-2. Import [`userscript/antigravity-remote-snow.user.js`](./userscript/antigravity-remote-snow.user.js) (All-in-One) or [`userscript/gemini-chan-elements.user.js`](./userscript/gemini-chan-elements.user.js) (Standalone Elements).
+2. Click to install directly:
+   - [All-in-One (`v4.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/antigravity-remote-snow.user.js) (themes + particles + catgirl pet)
+   - [Standalone Elements (`v2.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/gemini-chan-elements.user.js) (themes only)
 3. Open `https://antigravity.google.com/`.
 
 ### iOS / iPadOS PWA (Cloudflare Workers + Shadowrocket)

@@ -8,6 +8,10 @@
 
 支持普通油猴脚本（Tampermonkey / Userscripts / Stay），也提供 Shadowrocket MITM + Cloudflare Workers 方案，用来解决 iOS 主屏幕 PWA 无法加载 Safari 扩展的问题。
 
+| 10 Ne · Neon（暗色） | 02 He · Helium（浅色） |
+| :---: | :---: |
+| ![Neon 暗色主题](./docs/screenshots/preview-neon.webp) | ![Helium 浅色主题](./docs/screenshots/preview-helium.webp) |
+
 ## 两个版本
 
 - **完整版（`v4.1.0`）**：`userscript/antigravity-remote-snow.user.js` / `/antigravity-snow.sgmodule`
@@ -44,7 +48,9 @@ iOS 主屏幕 PWA 不运行 Safari 扩展，而 Shadowrocket 的 `NEPacketTunnel
 ### 浏览器 / Safari（油猴脚本）
 
 1. 安装 **Tampermonkey**、**Userscripts** 或 **Stay**。
-2. 导入 [`userscript/antigravity-remote-snow.user.js`](./userscript/antigravity-remote-snow.user.js)（完整版）或 [`userscript/gemini-chan-elements.user.js`](./userscript/gemini-chan-elements.user.js)（独立主题版）。
+2. 点击直接安装：
+   - [完整版（`v4.1.0`）](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/antigravity-remote-snow.user.js)（主题 + 粒子 + 猫娘桌宠）
+   - [独立主题版（`v2.1.0`）](https://raw.githubusercontent.com/12202106/antigravity-snow-pwa/main/userscript/gemini-chan-elements.user.js)（纯主题）
 3. 打开 `https://antigravity.google.com/` 即可生效。
 
 ### iOS / iPadOS PWA（Cloudflare Workers + Shadowrocket）
