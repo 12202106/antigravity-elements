@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](./LICENSE)
 
-Custom themes, animated wallpapers, particles, and a Gemini catgirl pet for [Antigravity Web](https://antigravity.google.com/). Works on desktop browsers, mobile Safari, and iOS/iPadOS Home Screen PWAs.
+Custom themes, animated wallpapers, particles, and a Gemini catgirl pet for [Antigravity Web](https://antigravity.google.com/). Works on desktop browsers, Android, iPhone/iPad Safari, and iOS Home Screen PWAs.
 
 | 10 Ne · Neon (Dark) | 02 He · Helium (Light) |
 | :---: | :---: |
@@ -18,9 +18,10 @@ No server, no proxy, and no coding required. Just install a userscript manager a
 
 ### 1. Install a userscript extension
 
-- **Chrome / Edge / Brave / Arc / Firefox**: install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
+- **Desktop (Chrome / Edge / Brave / Arc / Firefox)**: install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
   - *Chrome/Edge note*: on newer Chrome versions, open `chrome://extensions` and turn on **Developer mode** (or **Allow User Scripts** inside Tampermonkey's extension details) once so userscripts can run.
-- **Safari (macOS / iPhone / iPad)**: install [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) (free) or [Stay](https://apps.apple.com/app/stay-for-safari/id1591620171) from the App Store, then enable the extension for `antigravity.google.com` in Safari Settings.
+- **Android**: install [Firefox for Android](https://play.google.com/store/apps/details?id=org.mozilla.firefox) (then add **Tampermonkey** or **Violentmonkey** from *Menu → Extensions*) or **Microsoft Edge for Android** (add **Tampermonkey** from *Extensions*). You can also use **Add to Home screen** in Firefox/Edge—extensions keep working there on Android.
+- **iPhone / iPad / Mac (Safari)**: install [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) (free) or [Stay](https://apps.apple.com/app/stay-for-safari/id1591620171) from the App Store, then enable the extension for `antigravity.google.com` in Safari Settings.
 
 ### 2. Pick a script and click to install
 

@@ -4,7 +4,7 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](./LICENSE)
 
-为 [Antigravity 网页版](https://antigravity.google.com/) 提供元素主题、动态壁纸、输入框粒子与 Gemini 猫娘桌宠。支持桌面浏览器、手机 Safari，以及 iOS / iPadOS 主屏幕 PWA。
+为 [Antigravity 网页版](https://antigravity.google.com/) 提供元素主题、动态壁纸、输入框粒子与 Gemini 猫娘桌宠。支持桌面浏览器、Android、iPhone/iPad Safari 以及 iOS 主屏幕 PWA。
 
 | 10 Ne · Neon（暗色） | 02 He · Helium（浅色） |
 | :---: | :---: |
@@ -18,9 +18,10 @@
 
 ### 1. 安装脚本管理器
 
-- **Chrome / Edge / Brave / Arc / Firefox**：安装 [Tampermonkey](https://www.tampermonkey.net/) 或 [Violentmonkey](https://violentmonkey.github.io/)。
+- **桌面端（Chrome / Edge / Brave / Arc / Firefox）**：安装 [Tampermonkey](https://www.tampermonkey.net/) 或 [Violentmonkey](https://violentmonkey.github.io/)。
   - *Chrome / Edge 提示*：新版浏览器需要先打开 `chrome://extensions`，打开右上角「开发者模式」（或在 Tampermonkey 扩展详情页开启「允许运行用户脚本」）。
-- **Safari（Mac / iPhone / iPad）**：在 App Store 安装免费的 [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) 或 [Stay](https://apps.apple.com/app/stay-for-safari/id1591620171)，然后在 Safari 扩展设置里对 `antigravity.google.com` 勾选允许。
+- **Android 手机 / 平板**：安装 [Firefox for Android](https://play.google.com/store/apps/details?id=org.mozilla.firefox)（在「菜单 → 扩展」中直接安装 **Tampermonkey** 或 **Violentmonkey**），或用 **Microsoft Edge 安卓版** 安装 **Tampermonkey**。用 Firefox / Edge「添加到主屏幕」后扩展同样生效。
+- **iPhone / iPad / Mac（Safari）**：在 App Store 安装免费的 [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) 或 [Stay](https://apps.apple.com/app/stay-for-safari/id1591620171)，然后在 Safari 扩展设置里对 `antigravity.google.com` 勾选允许。
 
 ### 2. 二选一，点击直接安装
 
