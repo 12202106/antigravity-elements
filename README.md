@@ -4,98 +4,104 @@ English | [简体中文](./README.zh-CN.md)
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](./LICENSE)
 
-Themes, composer particles, and a Gemini catgirl pet for [Antigravity](https://antigravity.google.com/) on desktop browsers, Safari, and iOS/iPadOS Home Screen PWAs.
-
-Works as a regular userscript (Tampermonkey / Userscripts / Stay) or via Shadowrocket MITM + Cloudflare Workers for iOS PWAs where Safari extensions don't load.
+Custom themes, animated wallpapers, particles, and a Gemini catgirl pet for [Antigravity Web](https://antigravity.google.com/). Works on desktop browsers, mobile Safari, and iOS/iPadOS Home Screen PWAs.
 
 | 10 Ne · Neon (Dark) | 02 He · Helium (Light) |
 | :---: | :---: |
 | ![Neon Dark Theme](./docs/screenshots/preview-neon.webp) | ![Helium Light Theme](./docs/screenshots/preview-helium.webp) |
 
-## Editions
+---
 
-- **All-in-One (`v4.1.0`)**: `userscript/antigravity-remote-snow.user.js` / `/antigravity-snow.sgmodule`
-  - Themes, Agent `/theme` auto-apply, composer particles & frost, context-driven snow ridge, and the 6-state Gemini catgirl pet.
-- **Standalone Elements (`v2.1.0`)**: `userscript/gemini-chan-elements.user.js` / `/gemini-elements.sgmodule`
-  - Themes, solar day/night switching, Agent `/theme` auto-apply, and an optional compact pet status card—no canvas particle layer.
+## Quick Start (Browser Userscript — 1 Minute)
 
-## Features
+No server, no proxy, and no coding required. Just install a userscript manager and click a script link.
 
-### Themes & Full-Site Readability
-- **Built-in themes**: `Carbon` (`06 C`, dark), `Neon` (`10 Ne`, dark), `Helium` (`02 He`, light), and `Christmas` (`25 Xm`, dark pine & warm gold).
-- **Cross-mode adaptation**: Applies dark themes cleanly over a light host UI (and light Helium over a dark host UI) across chat, sidebars, right-hand file drawer, top bars, modals, settings, and subpages (`Automations`, `Plugins`, `Remote Control`).
-- **Solar auto day/night**: Calculates local sunrise and sunset from your timezone to switch between Helium during the day and your chosen dark theme at night (`?solar=1`).
-- **Wallpapers**: Animated 2K SVGs for Carbon/Neon/Helium (full character on new chat, orbits only once chatting) and procedural Canvas 2D backdrops (`aurora`, `orbitals`, `starfield`, `rain`, `sakura`, `bubbles`, `christmas`).
-- **Bilingual compact menu**: English and Chinese UI (`EN / 中文`), grouped into tabs.
+### 1. Install a userscript extension
 
-### Agent `/theme`
-- Click **Generate theme** or **Tweak theme** in the panel to insert a `$agyTheme` prompt into the composer.
-- When an agent replies with a valid `$agyTheme` JSON block, an action bar (`Apply` / `Save` / `Copy JSON`) is attached to the code block. With `autoApply` enabled, the theme applies once streaming ends with an undo toast.
-- Strictly schema-validated (colors, opacity, and allowlisted effect names only—no raw CSS, HTML, or JS injection). Up to 16 custom themes are saved in `localStorage` and shared between both editions.
+- **Chrome / Edge / Brave / Arc / Firefox**: install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
+  - *Chrome/Edge note*: on newer Chrome versions, open `chrome://extensions` and turn on **Developer mode** (or **Allow User Scripts** inside Tampermonkey's extension details) once so userscripts can run.
+- **Safari (macOS / iPhone / iPad)**: install [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) (free) or [Stay](https://apps.apple.com/app/stay-for-safari/id1591620171) from the App Store, then enable the extension for `antigravity.google.com` in Safari Settings.
 
-### Particles, Snow & Pet (All-in-One)
-- **Mode-linked particles**: Follows the active theme automatically or switches manually between `snow`, `carbon`, `neon`, `helium`, `sakura`, and `christmas`. Non-snow modes drop the white snow ridge and frost.
-- **Context-driven snow**: Reads the native context usage indicator (with DOM fallback) to scale snow depth and triggers a clear-out animation on `/compact`.
-- **Catgirl pet**: 6-state WebP sprite sheet (`chibi`) plus a `pixel` skin. Reacts to scrolling, agent streaming/completion, chat keywords, and taps/swipes.
+### 2. Pick a script and click to install
 
-### iOS PWA Architecture (Cloudflare Workers + Shadowrocket)
-iOS Home Screen PWAs don't run Safari extensions, and Shadowrocket's `NEPacketTunnelProvider` gets killed by iOS Jetsam around ~50 MB RAM if a MITM script holds large bundles.
+Choose one (don't run both at the same time):
 
-To stay well under that limit, Shadowrocket only runs a ~1.9 KB loader (`sr-loader.js`) that injects a tiny `<script>` stub reusing the page's existing CSP `nonce`. The browser process itself fetches the minified engine from your Cloudflare Worker with CORS, `ETag` revalidation, retries, and wake-up recovery (`online` / `pageshow` / `visibilitychange`). Static assets and `/_/` RPC streams are skipped (`max-size=262144`).
+- **Full Edition (`v4.1.0`) — Recommended**
+  Themes, solar day/night switch, Agent `/theme`, composer particles & snow, and the Gemini catgirl pet.
+  👉 **[Click here to install `antigravity-remote-snow.user.js`](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/antigravity-remote-snow.user.js)**
 
-## Installation
+- **Themes Only (`v2.1.0`) — Lightweight**
+  Themes, solar day/night switch, Agent `/theme`, and an optional small status card. No particle canvas.
+  👉 **[Click here to install `gemini-chan-elements.user.js`](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/gemini-chan-elements.user.js)**
 
-### Browser / Safari (Userscript)
+*(In Tampermonkey/Violentmonkey, clicking the link opens an **Install** prompt right away. In Safari's Userscripts app, save the `.user.js` file into your Userscripts folder.)*
 
-1. Install **Tampermonkey**, **Userscripts**, or **Stay**.
-2. Click to install directly:
-   - [All-in-One (`v4.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/antigravity-remote-snow.user.js) (themes + particles + catgirl pet)
-   - [Standalone Elements (`v2.1.0`)](https://raw.githubusercontent.com/12202106/antigravity-elements/main/userscript/gemini-chan-elements.user.js) (themes only)
-3. Open `https://antigravity.google.com/`.
+### 3. Open Antigravity
 
-### iOS / iPadOS PWA (Cloudflare Workers + Shadowrocket)
+Open or refresh [antigravity.google.com](https://antigravity.google.com/).
 
-1. Deploy your own Worker:
+- **Switch themes & settings**: click the small theme button at the top-right corner of the message box (Full Edition) or the element badge at the bottom-right corner (Themes Only).
+- **Change language**: switch between English and Chinese (`EN / 中文`) inside the menu header.
+
+---
+
+## What's Included
+
+- **4 Built-in Themes**: `Carbon` (`06 C`, dark), `Neon` (`10 Ne`, dark), `Helium` (`02 He`, light), and `Christmas` (`25 Xm`, dark pine & warm gold).
+- **Works Over Any Host Mode**: Dark themes adapt cleanly even if Antigravity is set to light mode (and light `Helium` works over dark mode), covering chat, sidebars, file drawer, top bars, Settings, and subpages (`Automations`, `Plugins`, `Remote Control`).
+- **Auto Day/Night (Solar)**: Calculates local sunrise and sunset from your timezone—uses light `Helium` during the day and switches to your preferred dark theme after sunset.
+- **Animated Wallpapers**: 2K animated SVGs for Carbon / Neon / Helium (full illustration on new chat, minimal orbits while chatting) plus 7 Canvas 2D backdrops (`aurora`, `orbitals`, `starfield`, `rain`, `sakura`, `bubbles`, `christmas`).
+- **Agent `/theme`**: Click **Generate theme** or **Tweak theme** in the menu to let Antigravity design a custom theme in chat. When it outputs a `$agyTheme` JSON block, it applies automatically (with an undo button) and can be saved locally (up to 16 custom themes).
+- **Particles & Catgirl Pet (Full Edition)**: Theme-matched composer particles (`snow`, `carbon`, `neon`, `helium`, `sakura`, `christmas`), context-usage snow depth with `/compact` burst, and a 6-state interactive Gemini catgirl (`chibi` or `pixel` skin) that reacts to scrolling, streaming, chat keywords, and taps/swipes.
+
+---
+
+## Advanced: iOS / iPadOS Home Screen PWA (Shadowrocket MITM + Cloudflare Workers)
+
+Safari extensions work inside the Safari browser, but iOS disables them when you launch a site as a standalone **Add to Home Screen** PWA. If you want themes inside the iOS Home Screen PWA, you can inject the script with Shadowrocket MITM backed by your own Cloudflare Worker.
+
+### Why a Worker + tiny loader?
+Shadowrocket's `NEPacketTunnelProvider` gets terminated by iOS Jetsam around ~50 MB RAM if a MITM script holds large JS bundles. Instead, Shadowrocket only runs a ~1.9 KB loader (`sr-loader.js`) that injects a minimal `<script>` stub reusing the page's existing CSP `nonce`. WebKit itself then fetches the minified engine from your Cloudflare Worker with CORS, `ETag` revalidation, retries, and wake-up recovery (`online` / `pageshow` / `visibilitychange`). Static assets and `/_/` RPC streams are skipped (`max-size=262144`).
+
+### Setup
+
+1. Deploy your own Cloudflare Worker:
    ```bash
    npm install
    npm run deploy:worker
    ```
-2. Open `https://<your-worker>.workers.dev/` in Safari and install the module into Shadowrocket, or add the module URL directly:
+2. Open `https://<your-worker>.workers.dev/` in Safari to install the Shadowrocket module, or add the URL in Shadowrocket → Config → Module:
    ```text
    https://<your-worker>.workers.dev/antigravity-snow.sgmodule
    https://<your-worker>.workers.dev/gemini-elements.sgmodule
    ```
    You can also open `https://<your-worker>.workers.dev/studio` to preview themes and build parameterized module links.
-3. Enable HTTPS Decryption (MITM) with your trusted CA certificate and turn on Scripting in Shadowrocket.
-4. Reload the Antigravity PWA.
+3. In Shadowrocket, enable **HTTPS Decryption (MITM)** (with your trusted root CA) and turn on **Scripting**.
+4. Force-reload the Antigravity Home Screen PWA.
 
-### Cloudflare Pages (Static)
+*Static alternative (Cloudflare Pages)*: run `npm run deploy:pages` and replace `YOUR-WORKER.workers.dev` in `public/*.sgmodule` and `public/sr-*loader.js` with your Pages domain.
 
-```bash
-npm install
-npm run deploy:pages
-```
+### Edge URL Parameters (for `.sgmodule` links)
 
-Replace the placeholder `YOUR-WORKER.workers.dev` origin in the generated `public/*.sgmodule` and `public/sr-*loader.js` files with your Pages domain.
-
-## URL Parameters
-
-Append query parameters to `.sgmodule` URLs to set defaults:
+Append query params to set defaults when installing a Shadowrocket module:
 
 ```text
-https://<your-worker>.workers.dev/antigravity-snow.sgmodule?theme=christmas&solar=1&lang=en
+https://<your-worker>.workers.dev/antigravity-snow.sgmodule?theme=neon&solar=1&lang=en
 ```
+
+<details>
+<summary>Show all URL parameters</summary>
 
 | Param | Values | Notes |
 | --- | --- | --- |
 | `theme` | `carbon` \| `neon` \| `helium` \| `christmas` \| `off` | Default theme |
 | `solar` | `1` \| `0` | Sunrise/sunset auto day/night switch |
 | `wallpaper` | `auto` \| `home` \| `chat` \| `off` | Auto retreat / always character / orbits only / off |
-| `particles` | `auto` \| `snow` \| `carbon` \| `neon` \| `helium` \| `sakura` \| `christmas` | Particle style (All-in-One) |
-| `lang` | `auto` \| `en` \| `zh` | Panel language |
+| `particles` | `auto` \| `snow` \| `carbon` \| `neon` \| `helium` \| `sakura` \| `christmas` | Particle style (Full Edition) |
+| `lang` | `auto` \| `en` \| `zh` | Menu language |
 | `autoApply` | `1` \| `0` | Auto-apply `$agyTheme` JSON after streaming ends |
-| `pet` | `1` \| `0` | Compact pet status card (Standalone Elements only) |
-| `cat` | `1` \| `0` | Show catgirl pet (All-in-One) |
+| `pet` | `1` \| `0` | Small pet status card (Themes Only edition) |
+| `cat` | `1` \| `0` | Show catgirl pet (Full Edition) |
 | `catStyle` | `chibi` \| `pixel` | Pet skin |
 | `catSize` | `sm` \| `md` \| `lg` | Pet size |
 | `catRoll` | `1` \| `0` | Scroll/chat rolling physics |
@@ -107,7 +113,14 @@ https://<your-worker>.workers.dev/antigravity-snow.sgmodule?theme=christmas&sola
 | `puffs` | `1` \| `0` | Typing/touch snow puffs |
 | `cap` | `16000` – `2000000` | Fallback context window cap when native ring is absent |
 
-## `$agyTheme` Schema
+</details>
+
+### `$agyTheme` JSON Schema
+
+The `/theme` parser uses a strict schema allowlist (hex/rgba colors, numeric opacity, and named effects only—no raw CSS, HTML, or JS injection).
+
+<details>
+<summary>Show example <code>$agyTheme</code> JSON</summary>
 
 ```json
 {
@@ -147,23 +160,25 @@ https://<your-worker>.workers.dev/antigravity-snow.sgmodule?theme=christmas&sola
 - `wallpaper.preset`: `none`, `carbon`, `neon`, `helium`, `christmas`
 - `particles`: `auto`, `snow`, `carbon`, `neon`, `helium`, `sakura`, `christmas`
 
-## Project Layout
+</details>
+
+---
+
+## Development
 
 ```text
 userscript/
-  antigravity-remote-snow.user.js   # All-in-One userscript (v4.1.0)
-  gemini-chan-elements.user.js      # Standalone Elements userscript (v2.1.0)
+  antigravity-remote-snow.user.js   # Full Edition userscript (v4.1.0)
+  gemini-chan-elements.user.js      # Themes Only userscript (v2.1.0)
 src/
-  worker.js                         # Cloudflare Worker (routes: /, /studio, /health, /themes/*, *.sgmodule, *.js)
-  studio-html.js                    # Interactive theme & JSON sandbox (/studio)
-  generated-assets.js               # Generated bundle imported by worker.js
+  worker.js                         # Cloudflare Worker (/, /studio, /health, /themes/*, *.sgmodule, *.js)
+  studio-html.js                    # Theme preview & JSON sandbox (/studio)
+  generated-assets.js               # Built bundle imported by worker.js
 scripts/
   build.mjs                         # Terser minifier & asset generator
-  test.mjs                          # Automated verification suite
-public/                             # Built static outputs (minified JS, loaders, modules)
+  test.mjs                          # Automated test suite
+public/                             # Built static outputs
 ```
-
-## Development
 
 ```bash
 npm install
