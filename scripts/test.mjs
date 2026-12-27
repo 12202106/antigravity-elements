@@ -326,7 +326,7 @@ async function test(name, fn) {
   console.log(`  ✓ ${name}`);
 }
 
-console.log('Running antigravity-snow-pwa v4.1.0-beta.6 automated verification suite...\n');
+console.log('Running antigravity-snow-pwa v4.1.0-beta.7 automated verification suite...\n');
 
 // 1. Build artifact & Shadowrocket RAM budget checks
 await test('Build artifacts exist and Shadowrocket loaders stay under 2.2 KB', () => {
@@ -347,8 +347,15 @@ await test('Build artifacts exist and Shadowrocket loaders stay under 2.2 KB', (
     assert.ok(fs.existsSync(abs), `Missing build artifact: ${rel}`);
     assert.ok(fs.statSync(abs).size > 0, `Empty build artifact: ${rel}`);
   }
-  assert.ok(fs.statSync(path.join(rootDir, 'public/sr-loader.js')).size < 2200);
-  assert.ok(fs.statSync(path.join(rootDir, 'public/sr-elements-loader.js')).size < 2200);
+  const srSnow = fs.readFileSync(path.join(rootDir, 'public/sr-loader.js'), 'utf8');
+  const srEl = fs.readFileSync(path.join(rootDir, 'public/sr-elements-loader.js'), 'utf8');
+  assert.ok(Buffer.byteLength(srSnow) < 2200, `sr-loader.js must stay under 2200 bytes, got ${Buffer.byteLength(srSnow)}`);
+  assert.ok(Buffer.byteLength(srEl) < 2200, `sr-elements-loader.js must stay under 2200 bytes, got ${Buffer.byteLength(srEl)}`);
+  for (const [name, src] of [['sr-loader.js', srSnow], ['sr-elements-loader.js', srEl]]) {
+    assert.ok(src.includes('AbortController'), `${name} must use AbortController timeout`);
+    assert.ok(src.includes('no-cache'), `${name} must ETag-revalidate with cache: no-cache`);
+    assert.ok(src.includes('online') && src.includes('pageshow'), `${name} must recover on online/pageshow`);
+  }
 });
 
 // 2. Trusted Types, Security & Non-Destructive Host UI Audit
@@ -373,7 +380,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.0-beta.6');
+  assert.equal(health.version, '4.1.0-beta.7');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -501,11 +508,11 @@ await test('/themes/* rejects path traversal and non-allowlisted filenames with 
 });
 
 // 8. Shadowrocket MITM CSP nonce injection, ETag cache-busting, retry, duplicate guard, and non-HTML bypass
-await test('Shadowrocket MITM loaders preserve CSP nonce, cache-bust via ETag, retry 3x, prevent duplicates, and skip gRPC/JSON', async () => {
+await test('Shadowrocket MITM loaders preserve CSP nonce, cache-bust via ETag, retry 5x, prevent duplicates, and skip gRPC/JSON', async () => {
   const elLoader = await (await get('/sr-elements-loader.js?theme=helium&autoApply=0&lang=en')).text();
   const snowLoader = await (await get('/sr-loader.js?theme=christmas&particles=christmas&autoApply=0&lang=en')).text();
-  assert.ok(elLoader.includes('tries<3'), 'sr-elements-loader.js must include 3x retry');
-  assert.ok(snowLoader.includes('tries<3'), 'sr-loader.js must include 3x retry');
+  assert.ok(elLoader.includes('tr<5'), 'sr-elements-loader.js must include 5x retry');
+  assert.ok(snowLoader.includes('tr<5'), 'sr-loader.js must include 5x retry');
 
   const htmlWithHeaderNonce = {
     headers: {
@@ -545,13 +552,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.0-beta.6',
+      expectedVersion: '2.1.0-beta.7',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.0-beta.6',
+      expectedVersion: '4.1.0-beta.7',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -631,6 +638,27 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     const mockStickyBar = win.document.createElement('div');
     mockStickyBar.className = 'sticky top-0 project-group-header';
     mockStickyBar.getBoundingClientRect = () => ({ left: 0, top: 200, right: 1280, bottom: 244, width: 1280, height: 44 });
+    const mockPluginsStickyHeader = win.document.createElement('div');
+    mockPluginsStickyHeader.className = 'sticky top-0 plugins-header';
+    mockPluginsStickyHeader.getBoundingClientRect = () => ({ left: 260, top: 56, right: 1260, bottom: 168, width: 1000, height: 112 });
+    const mockSettingsBackdrop = win.document.createElement('div');
+    mockSettingsBackdrop.setAttribute('role', 'dialog');
+    mockSettingsBackdrop.className = 'fixed inset-0 settings-modal-overlay';
+    mockSettingsBackdrop.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1280, bottom: 800, width: 1280, height: 800 });
+    const mockSettingsWindow = win.document.createElement('div');
+    mockSettingsWindow.setAttribute('role', 'dialog');
+    mockSettingsWindow.className = 'rounded-2xl settings-dialog-card';
+    mockSettingsWindow.getBoundingClientRect = () => ({ left: 230, top: 70, right: 1050, bottom: 730, width: 820, height: 660 });
+    const mockSpinnerSvg = win.document.createElement('svg');
+    mockSpinnerSvg.className = 'animate-spin';
+    mockSpinnerSvg.getBoundingClientRect = () => ({ left: 320, top: 260, right: 336, bottom: 276, width: 16, height: 16 });
+    const mockSpinnerDot = win.document.createElement('span');
+    mockSpinnerDot.className = 'animate-pulse';
+    mockSpinnerDot.getBoundingClientRect = () => ({ left: 322, top: 290, right: 325, bottom: 293, width: 3, height: 3 });
+    const mockOffscreenBottomSheet = win.document.createElement('div');
+    mockOffscreenBottomSheet.setAttribute('data-vaul-drawer', '');
+    mockOffscreenBottomSheet.className = 'rounded-t-2xl bg-white';
+    mockOffscreenBottomSheet.getBoundingClientRect = () => ({ left: 0, top: 860, right: 1280, bottom: 1320, width: 1280, height: 460 });
     const mockDarkBlueLink = win.document.createElement('a');
     mockDarkBlueLink.getBoundingClientRect = () => ({ left: 100, top: 300, right: 320, bottom: 320, width: 220, height: 20 });
     const mockDiffGreen = win.document.createElement('span');
@@ -647,6 +675,11 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
       mockVibrantBtn,
       mockFadeOverlay,
       mockStickyBar,
+      mockPluginsStickyHeader,
+      mockSettingsBackdrop,
+      mockSettingsWindow,
+      mockSpinnerSvg,
+      mockSpinnerDot,
       mockDarkBlueLink,
       mockDiffGreen,
       mockOklchSidebarItem,
@@ -677,6 +710,46 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
           backgroundColor: 'rgb(10, 10, 14)',
           position: 'sticky',
           color: 'rgb(240, 242, 248)',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockPluginsStickyHeader) {
+        return {
+          backgroundColor: 'rgb(255, 255, 255)',
+          position: 'sticky',
+          color: 'rgb(18, 20, 26)',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockSettingsBackdrop || el === mockSettingsWindow) {
+        return {
+          backgroundColor: 'rgb(255, 255, 255)',
+          color: 'rgb(18, 20, 26)',
+          borderTopWidth: '1px',
+          borderTopColor: 'rgb(228, 232, 240)',
+        };
+      }
+      if (el === mockSpinnerSvg) {
+        return {
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          color: 'rgb(220, 226, 234)',
+          animationName: 'spin',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockSpinnerDot) {
+        return {
+          backgroundColor: 'rgb(220, 226, 234)',
+          color: 'rgb(220, 226, 234)',
+          animationName: 'pulse',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockOffscreenBottomSheet) {
+        return {
+          backgroundColor: 'rgb(255, 255, 255)',
+          color: 'rgb(18, 20, 26)',
+          borderTopLeftRadius: '18px',
           borderTopWidth: '0px',
         };
       }
@@ -714,11 +787,17 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     const code = fs.readFileSync(path.join(rootDir, t.rel), 'utf8');
     assert.ok(code.includes('max-width: none !important;'), `${t.rel} must set max-width: none !important on backdrop img to defeat Tailwind img clamp`);
     assert.ok(code.includes('.agy-el-scrim'), `${t.rel} must include dynamic chat reading scrim`);
+    assert.ok(code.includes('[data-vaul-drawer]'), `${t.rel} must include instant zero-flash mobile bottom-sheet CSS`);
     vm.runInContext(code, ctx, { filename: t.rel });
 
     const api = win[t.key];
     assert.ok(api, `${t.rel} should expose window.${t.key}`);
     assert.equal(api.version, t.expectedVersion);
+
+    // Top-right Beta Build Badge must appear on beta builds
+    const betaBadge = win.document.body.children.find((n) => n && n.id === 'agy-beta-badge');
+    assert.ok(betaBadge, `${t.rel} should render top-right #agy-beta-badge on beta builds`);
+    assert.equal(betaBadge.textContent, 'v' + t.expectedVersion);
 
     // Astronomical Solar Sunrise/Sunset verification (Tokyo Dec 27 winter & June 21 summer)
     const tokyoNoonWinter = api.getSolarSchedule(new Date(2026, 11, 27, 11, 56, 0), 'Asia/Tokyo', 540);
@@ -764,7 +843,7 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(safe.particles, 'auto');
     assert.equal(safe.label.includes('\n'), false);
 
-    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + Fade Gradient + Sticky Row Glass + Dark Blue Link + OKLCH Sidebar Rescue
+    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + beta.7 fixes
     api[t.setThemeMethod]('christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element'), 'christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element-mode'), 'dark');
@@ -773,11 +852,24 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockVibrantBtn.getAttribute('data-agy-el-surface'), null, `${t.rel} must preserve vibrant accent button background`);
     assert.equal(mockFadeOverlay.getAttribute('data-agy-el-surface'), 'fade', `${t.rel} must neutralize opaque white scroll-edge gradient bars`);
     assert.equal(mockStickyBar.getAttribute('data-agy-el-surface'), 'row-glass', `${t.rel} must soften opaque sticky/project headers into translucent row-glass`);
+    assert.equal(mockPluginsStickyHeader.getAttribute('data-agy-el-surface'), 'page-header', `${t.rel} must keep top Plugins/Remote Control sticky header transparent at scrollTop=0`);
+    assert.equal(mockSettingsBackdrop.getAttribute('data-agy-el-surface'), 'modal-backdrop', `${t.rel} must keep full-viewport Settings overlay transparent so wallpaper shows`);
+    assert.equal(mockSettingsWindow.getAttribute('data-agy-el-surface'), 'dialog-card', `${t.rel} must render centered Settings dialog as frosted dialog-card`);
+    assert.equal(mockSpinnerSvg.getAttribute('data-agy-el-accent'), 'spinner-svg', `${t.rel} must boost running animated SVG spinner visibility with theme brand color`);
+    assert.equal(mockSpinnerDot.getAttribute('data-agy-el-accent'), 'spinner-dot', `${t.rel} must boost tiny animated running dot indicators with theme brand color`);
     assert.equal(mockDarkBlueLink.getAttribute('data-agy-el-ink'), 'link', `${t.rel} must rescue dark blue links/inline-code on dark themes`);
     assert.equal(mockDiffGreen.getAttribute('data-agy-el-ink'), null, `${t.rel} must preserve readable green diff counts (+212)`);
     assert.equal(mockOklchSidebarItem.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse oklch() sidebar text and rescue dark-on-dark items`);
     assert.equal(mockOklchActivePill.getAttribute('data-agy-el-surface'), 'active-pill', `${t.rel} must parse oklch() white active sidebar pill and retheme it`);
     assert.equal(mockOklchActivePill.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse color(srgb) text inside active sidebar pill`);
+
+    // Zero-flash synchronous pre-paint harmonization of offscreen sliding mobile bottom sheet
+    api.harmonizeAddedNodes([{ addedNodes: [mockOffscreenBottomSheet] }]);
+    assert.equal(
+      mockOffscreenBottomSheet.getAttribute('data-agy-el-surface'),
+      'popover',
+      `${t.rel} must immediately harmonize offscreen slide-up mobile bottom sheets before first paint`
+    );
 
     api.setLang('en');
     assert.equal(api.getLang(), 'en');
@@ -789,11 +881,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(api.listCustomThemes().length, 1);
     assert.ok(storage.get('agy_custom_agent_themes_v1'));
 
-    // Cleanup on destroy removes all harmonized surface/ink/border tags
+    // Cleanup on destroy removes all harmonized surface/ink/border/accent tags & beta badge
     api.destroy();
     assert.equal(mockSidebar.getAttribute('data-agy-el-surface'), null);
     assert.equal(mockHeading.getAttribute('data-agy-el-ink'), null);
     assert.equal(mockFadeOverlay.getAttribute('data-agy-el-surface'), null);
+    assert.equal(mockSpinnerSvg.getAttribute('data-agy-el-accent'), null);
+    assert.equal(win.document.body.children.some((n) => n && n.id === 'agy-beta-badge'), false);
   }
 });
 

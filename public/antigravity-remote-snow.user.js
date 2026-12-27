@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity Remote Control 4.1 Elements, Christmas, Agent /theme & Gemini Catgirl FX
 // @namespace    https://antigravity.google.com/
-// @version      4.1.0-beta.6
+// @version      4.1.0-beta.7
 // @description  在 iPhone / iPad 与桌面网页版 Antigravity 上实现全站跨明暗主题适配（Carbon / Neon / Helium / 圣诞夜 + 时区日出日落自动昼夜切换 + 聊天阅读护眼遮罩与高对比代码/链接 + Agent /theme 自动投用）、分模式粒子引擎、精简分页菜单、中英双语切换与高清 6 态 Gemini 猫娘桌宠。
 // @author       Antigravity
 // @match        https://antigravity.google.com/*
@@ -3969,10 +3969,10 @@
     };
   }
 
-  function loadElementSvgBlobUrl(filename) {
+  function loadElementSvgBlobUrl(filename, bypassCache) {
     if (!filename) return Promise.resolve('');
-    if (elSvgBlobCache.has(filename)) return Promise.resolve(elSvgBlobCache.get(filename));
-    if (elSvgPending.has(filename)) return elSvgPending.get(filename);
+    if (!bypassCache && elSvgBlobCache.has(filename)) return Promise.resolve(elSvgBlobCache.get(filename));
+    if (!bypassCache && elSvgPending.has(filename)) return elSvgPending.get(filename);
 
     const base =
       typeof window.__AGY_THEME_ASSET_BASE__ === 'string' && window.__AGY_THEME_ASSET_BASE__
@@ -3981,9 +3981,24 @@
     const primaryUrl = base + '/' + filename;
     const fallbackUrl = ELEMENTS_FALLBACK_BASE + '/' + filename;
 
-    const grab = (url) =>
-      window
-        .fetch(url, { mode: 'cors', credentials: 'omit' })
+    const grab = (url, noStore) => {
+      let ctrl = null;
+      let timer = null;
+      const opts = { mode: 'cors', credentials: 'omit' };
+      if (noStore) opts.cache = 'no-store';
+      if (typeof AbortController === 'function') {
+        try {
+          ctrl = new AbortController();
+          opts.signal = ctrl.signal;
+          timer = window.setTimeout(() => {
+            try {
+              ctrl.abort();
+            } catch (_) {}
+          }, 8000);
+        } catch (_) {}
+      }
+      return window
+        .fetch(url, opts)
         .then((res) => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.text();
@@ -3991,13 +4006,27 @@
         .then((txt) => {
           if (!txt || txt.indexOf('<svg') === -1) throw new Error('Invalid SVG');
           return URL.createObjectURL(new Blob([txt], { type: 'image/svg+xml;charset=utf-8' }));
+        })
+        .finally(() => {
+          if (timer !== null) window.clearTimeout(timer);
         });
+    };
 
-    const p = grab(primaryUrl)
-      .catch(() => (primaryUrl !== fallbackUrl ? grab(fallbackUrl) : Promise.reject(new Error('No fallback'))))
+    const p = grab(primaryUrl, Boolean(bypassCache))
+      .catch(
+        () =>
+          new Promise((resolve, reject) => {
+            window.setTimeout(() => {
+              grab(primaryUrl, true).then(resolve, reject);
+            }, 450);
+          })
+      )
+      .catch(() => (primaryUrl !== fallbackUrl ? grab(fallbackUrl, true) : Promise.reject(new Error('No fallback'))))
       .catch(() => primaryUrl)
       .then((resolved) => {
-        elSvgBlobCache.set(filename, resolved);
+        if (typeof resolved === 'string' && resolved.startsWith('blob:')) {
+          elSvgBlobCache.set(filename, resolved);
+        }
         elSvgPending.delete(filename);
         return resolved;
       });
@@ -4126,13 +4155,29 @@
     const CHAT_SEL =
       '[data-testid="user-message"], [data-testid="user-message-bubble"], [data-testid="user-message-content"], [data-testid="agent-response"], [data-testid="planner-response-text"], [data-testid="live-user-turn"], [data-testid="live-agent-turn"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"]';
 
+    function isSettingsOpen() {
+      const p = ((window.location && window.location.pathname) || '').toLowerCase();
+      if (/\/settings?\b/.test(p)) return true;
+      const vpW = (window.visualViewport && window.visualViewport.width) || window.innerWidth || 1280;
+      const vpH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 800;
+      const dialogs = document.querySelectorAll('[role="dialog"], [data-testid*="settings"]');
+      for (let i = 0; i < dialogs.length; i++) {
+        const el = dialogs[i];
+        if (!el || isOwnExtensionNode(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width >= vpW * 0.45 && r.height >= vpH * 0.45) return true;
+      }
+      return false;
+    }
+
     function isNonHomeSubpage() {
       const p = ((window.location && window.location.pathname) || '').toLowerCase();
-      if (/\/(automation|plugin|remote|setting|project|schedule|trigger|mcp)/.test(p)) return true;
+      if (/\/(automation|plugin|remote|project|schedule|trigger|mcp)/.test(p)) return true;
       return false;
     }
 
     function isNavListOccupyingViewport() {
+      if (isSettingsOpen()) return false;
       if (isNonHomeSubpage()) return true;
       const vpW = (window.visualViewport && window.visualViewport.width) || window.innerWidth || 1280;
       const vpH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 800;
@@ -4157,6 +4202,7 @@
     }
 
     function detectSceneNow() {
+      if (isSettingsOpen()) return 'home';
       if (isNonHomeSubpage()) return 'chat';
       const msgs = document.querySelectorAll(CHAT_SEL);
       for (let i = 0; i < msgs.length; i++) {
@@ -4351,6 +4397,7 @@
           harmonizedNodes[i].removeAttribute('data-agy-el-surface');
           harmonizedNodes[i].removeAttribute('data-agy-el-ink');
           harmonizedNodes[i].removeAttribute('data-agy-el-border');
+          harmonizedNodes[i].removeAttribute('data-agy-el-accent');
         } catch (_) {}
       }
       harmonizedNodes = [];
@@ -4368,13 +4415,370 @@
       return false;
     }
 
+    const HARMONIZE_NODE_SELECTOR =
+      'header, nav, aside, main, section, article, footer, form, input, textarea, select, summary, details, ul, ol, dt, dd, [role="banner"], [role="navigation"], [role="complementary"], [role="main"], [role="dialog"], [role="menu"], [role="listbox"], [role="menuitem"], [role="option"], [role="tabpanel"], [role="toolbar"], [data-testid], [data-radix-popper-content-wrapper], [data-radix-menu-content], [data-radix-dialog-content], [data-vaul-drawer], [vaul-drawer], [data-slot], div, a, button, p, span, h1, h2, h3, h4, li, label, code, pre, strong, em, small, svg';
+
+    function isAncestorScrolled(el) {
+      if ((window.scrollY || 0) > 12) return true;
+      let cur = el ? el.parentElement : null;
+      let depth = 0;
+      while (cur && cur !== document.body && cur !== document.documentElement && depth < 5) {
+        if ((cur.scrollTop || 0) > 12) return true;
+        cur = cur.parentElement;
+        depth++;
+      }
+      return false;
+    }
+
+    function harmonizeSingleElement(el, vpW, vpH, wantDark, allowOffscreen) {
+      if (!el || el.nodeType !== 1 || isOwnExtensionNode(el)) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1.5 || r.height < 1.5) return false;
+      if (!allowOffscreen && (r.bottom < -40 || r.top > vpH + 120)) return false;
+
+      const tag = (el.tagName || '').toLowerCase();
+      const role = (el.getAttribute && el.getAttribute('role')) || '';
+      const testId = (el.getAttribute && el.getAttribute('data-testid')) || '';
+      const slot = (el.getAttribute && el.getAttribute('data-slot')) || '';
+      const cls = typeof el.className === 'string' ? el.className : '';
+      if (testId === 'user-message' || testId === 'user-message-bubble') return true;
+      if (el.closest && el.closest('[data-testid="user-message"]')) return true;
+      if (cls.indexOf('surface-composer') !== -1) return true;
+
+      const cs = window.getComputedStyle(el);
+      let touched = false;
+
+      // 0a. High-contrast theme accent rescue for running spinners & tiny pulsing dot-matrix indicators
+      if (r.width <= 32 && r.height <= 32) {
+        const animName = cs.animationName || '';
+        const isAnimated = Boolean(animName && animName !== 'none');
+        const isSpinnerClass = /animate-spin|animate-pulse|animate-bounce|spinner|loading|running|dot-loader/i.test(
+          cls + ' ' + testId
+        );
+        if (tag === 'svg') {
+          let svgAnim = isAnimated || isSpinnerClass;
+          if (!svgAnim && el.querySelectorAll) {
+            const shapes = el.querySelectorAll('circle, rect, path');
+            for (let si = 0; si < shapes.length && si < 12; si++) {
+              const scs = window.getComputedStyle(shapes[si]);
+              if (scs && scs.animationName && scs.animationName !== 'none') {
+                svgAnim = true;
+                break;
+              }
+            }
+          }
+          if (svgAnim) {
+            el.setAttribute('data-agy-el-accent', 'spinner-svg');
+            harmonizedNodes.push(el);
+            return true;
+          }
+        } else if ((isAnimated || isSpinnerClass) && r.width <= 12 && r.height <= 12 && (tag === 'span' || tag === 'div')) {
+          const dotBg = parseCssColorInfo(cs.backgroundColor);
+          if (dotBg && dotBg.a >= 0.05) {
+            el.setAttribute('data-agy-el-accent', 'spinner-dot');
+            harmonizedNodes.push(el);
+            return true;
+          }
+        }
+      }
+      if (r.width <= 2 || r.height <= 2) return false;
+
+      // 0. Clear opaque white/dark scroll-edge gradient fade masks (e.g. top/bottom of chat scroll viewport)
+      const bgImg = cs.backgroundImage || '';
+      if (bgImg.indexOf('gradient(') !== -1 && tag !== 'button' && tag !== 'a' && tag !== 'img') {
+        const isFadeOverlay =
+          cs.pointerEvents === 'none' ||
+          (r.width >= vpW * 0.32 && r.height <= 140 && (r.top <= 110 || r.bottom >= vpH - 220));
+        if (isFadeOverlay) {
+          el.setAttribute('data-agy-el-surface', 'fade');
+          harmonizedNodes.push(el);
+          return true;
+        }
+      }
+
+      // 1. Background surface harmonization (skip vibrant accent buttons/badges where chroma > 0.22)
+      const bgInfo = parseCssColorInfo(cs.backgroundColor);
+      if (bgInfo && bgInfo.a >= 0.08 && bgInfo.sat <= 0.22 && tag !== 'code' && tag !== 'svg') {
+        const metaStr = cls + ' ' + testId + ' ' + slot;
+        const topRadius = Number.parseFloat(cs.borderTopLeftRadius || '0') || 0;
+        const isFullViewportBackdrop = r.width >= vpW * 0.85 && r.height >= vpH * 0.85;
+        const isBottomSheet =
+          !isFullViewportBackdrop &&
+          (Boolean(el.hasAttribute && (el.hasAttribute('data-vaul-drawer') || el.hasAttribute('vaul-drawer'))) ||
+            /sheet|bottom-sheet|vaul-drawer|drawer-content/i.test(metaStr) ||
+            (r.width >= vpW * 0.72 && r.height >= 140 && r.height < vpH * 0.90 && r.top >= vpH * 0.10 && r.bottom >= vpH - 36 && topRadius >= 10));
+        const isModalLike =
+          isBottomSheet ||
+          role === 'dialog' ||
+          role === 'menu' ||
+          role === 'listbox' ||
+          /dialog|modal|popover|dropdown|menu|cdk-overlay-pane|radix-popper|select-content/i.test(metaStr);
+        const isLargeDialog =
+          !isFullViewportBackdrop &&
+          !isBottomSheet &&
+          (isModalLike || /settings/i.test(metaStr)) &&
+          r.width >= vpW * 0.40 &&
+          r.height >= vpH * 0.42 &&
+          r.width < vpW * 0.86;
+        const isModal = !isFullViewportBackdrop && !isLargeDialog && isModalLike;
+        const isToolbar =
+          !isFullViewportBackdrop &&
+          !isBottomSheet &&
+          (role === 'banner' ||
+            role === 'toolbar' ||
+            (tag === 'header' && r.top <= 34) ||
+            (r.top <= 24 && r.height >= 34 && r.height <= 88 && r.width >= vpW * 0.55));
+        const isInsideTopBar =
+          !isFullViewportBackdrop &&
+          !isModal &&
+          !isLargeDialog &&
+          !isToolbar &&
+          r.top <= 56 &&
+          r.height <= 56 &&
+          r.width < vpW * 0.55 &&
+          Boolean(el.closest && el.closest('header, [role="banner"], [role="toolbar"], [data-agy-el-surface="toolbar"]'));
+        const isSidePanel =
+          !isFullViewportBackdrop &&
+          !isLargeDialog &&
+          !isModal &&
+          r.width <= vpW * 0.55 &&
+          (tag === 'aside' ||
+            tag === 'nav' ||
+            role === 'navigation' ||
+            role === 'complementary' ||
+            (r.height >= vpH * 0.45 &&
+              /sidebar|drawer|panel|artifact|file|explorer|inspector|right-pane|outline/i.test(metaStr)) ||
+            (r.height >= vpH * 0.5 && r.width >= 150 && r.width <= vpW * 0.48 && (r.left <= 24 || r.right >= vpW - 24)));
+        const isFullCanvas =
+          !isFullViewportBackdrop &&
+          !isModal &&
+          !isLargeDialog &&
+          !isToolbar &&
+          !isSidePanel &&
+          r.width >= vpW * 0.52 &&
+          r.height >= vpH * 0.46;
+        const isOpposingBg = wantDark ? bgInfo.lum > 0.46 : bgInfo.lum < 0.52 || bgInfo.lum > 0.94;
+        const isInChatStream = Boolean(
+          el.closest && el.closest('[data-testid="turn-cards-container"], [data-testid="agent-response"]')
+        );
+        const isInsideDialog = Boolean(
+          el.closest &&
+            el.closest('[role="dialog"], [data-vaul-drawer], [vaul-drawer], [data-agy-el-surface="dialog-card"], [data-agy-el-surface="popover"]')
+        );
+        const isInsideSidebar =
+          !isFullViewportBackdrop &&
+          !isModal &&
+          !isLargeDialog &&
+          !isToolbar &&
+          !isSidePanel &&
+          !isFullCanvas &&
+          r.height >= 24 &&
+          r.height <= 64 &&
+          r.width <= vpW * 0.45 &&
+          ((r.left <= 36 && r.right <= vpW * 0.42 && r.top >= 50) ||
+            Boolean(el.closest && el.closest('aside, nav, [role="navigation"], [data-agy-el-surface="sidebar"]')));
+        const isPageTopHeader =
+          !isFullViewportBackdrop &&
+          !isModal &&
+          !isLargeDialog &&
+          !isToolbar &&
+          !isInsideTopBar &&
+          !isSidePanel &&
+          !isFullCanvas &&
+          !isInChatStream &&
+          !isInsideDialog &&
+          tag !== 'input' &&
+          tag !== 'textarea' &&
+          tag !== 'select' &&
+          tag !== 'button' &&
+          tag !== 'a' &&
+          tag !== 'img' &&
+          ((cs.position === 'sticky' && r.top <= 145 && r.height <= 200 && r.width >= vpW * 0.24) ||
+            (r.top >= 36 &&
+              r.top <= 120 &&
+              r.height >= 40 &&
+              r.height <= 175 &&
+              r.width >= vpW * 0.28 &&
+              !/featured|promo|banner-card|hero-card/i.test(metaStr) &&
+              !(el.querySelector && el.querySelector('img, video, canvas'))));
+        const isStickyOrListBar =
+          !isFullViewportBackdrop &&
+          !isModal &&
+          !isLargeDialog &&
+          !isToolbar &&
+          !isInsideTopBar &&
+          !isSidePanel &&
+          !isFullCanvas &&
+          !isInChatStream &&
+          !isInsideDialog &&
+          !isPageTopHeader &&
+          tag !== 'input' &&
+          tag !== 'textarea' &&
+          tag !== 'select' &&
+          r.width >= vpW * 0.5 &&
+          r.height >= 24 &&
+          r.height <= 68 &&
+          (cs.position === 'sticky' ||
+            bgInfo.a >= 0.72 ||
+            role === 'listitem' ||
+            /project|section-header|group-header|sticky/i.test(metaStr));
+        const isInteractiveControl =
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          role === 'listitem' ||
+          role === 'tabpanel' ||
+          (!isInChatStream &&
+            (tag === 'article' ||
+              tag === 'section' ||
+              /card|tile|search/i.test(metaStr)));
+
+        if (isFullViewportBackdrop) {
+          el.setAttribute(
+            'data-agy-el-surface',
+            isModalLike || /overlay|backdrop|settings/i.test(metaStr) ? 'modal-backdrop' : 'canvas'
+          );
+          touched = true;
+        } else if (isLargeDialog) {
+          el.setAttribute('data-agy-el-surface', 'dialog-card');
+          touched = true;
+        } else if (isModal) {
+          el.setAttribute('data-agy-el-surface', 'popover');
+          touched = true;
+        } else if (isToolbar) {
+          el.setAttribute('data-agy-el-surface', 'toolbar');
+          touched = true;
+        } else if (isInsideTopBar) {
+          el.setAttribute('data-agy-el-surface', 'toolbar-item');
+          touched = true;
+        } else if (isSidePanel) {
+          el.setAttribute('data-agy-el-surface', 'sidebar');
+          touched = true;
+        } else if (isFullCanvas) {
+          el.setAttribute('data-agy-el-surface', 'canvas');
+          touched = true;
+        } else if (isInsideSidebar && isOpposingBg) {
+          el.setAttribute('data-agy-el-surface', 'active-pill');
+          touched = true;
+        } else if (isPageTopHeader) {
+          el.setAttribute('data-agy-el-surface', isAncestorScrolled(el) ? 'row-glass' : 'page-header');
+          touched = true;
+        } else if (isStickyOrListBar) {
+          el.setAttribute('data-agy-el-surface', 'row-glass');
+          touched = true;
+        } else if (isOpposingBg || isInteractiveControl) {
+          el.setAttribute('data-agy-el-surface', 'card');
+          touched = true;
+        }
+      }
+
+      // 2. Cross-mode ink contrast rescue (neutral text/icons + low-contrast dark blue links/code on dark themes!)
+      const inkInfo = parseCssColorInfo(cs.color);
+      if (inkInfo && inkInfo.a >= 0.15) {
+        let insideVibrantBtn = false;
+        if (!bgInfo || bgInfo.a < 0.2) {
+          const btnAnc = el.closest && el.closest('button, [role="button"], a');
+          if (btnAnc && btnAnc !== el) {
+            const btnBg = parseCssColorInfo(window.getComputedStyle(btnAnc).backgroundColor);
+            if (btnBg && btnBg.a >= 0.2 && btnBg.sat > 0.22) insideVibrantBtn = true;
+          }
+        } else if (bgInfo.sat > 0.22) {
+          insideVibrantBtn = true;
+        }
+        if (!insideVibrantBtn) {
+          if (inkInfo.sat <= 0.22) {
+            if (wantDark && inkInfo.lum < 0.58) {
+              el.setAttribute('data-agy-el-ink', inkInfo.lum < 0.34 ? 'primary' : 'muted');
+              touched = true;
+            } else if (!wantDark && inkInfo.lum > 0.52) {
+              el.setAttribute('data-agy-el-ink', inkInfo.lum > 0.74 ? 'primary' : 'muted');
+              touched = true;
+            }
+          } else {
+            // Rescue low-contrast colored text (e.g. dark blue links/inline-code on dark theme, or pale links on light Helium)
+            const isReadableDiffGreen = inkInfo.g > inkInfo.r + 36 && inkInfo.g > 125;
+            const isReadableDiffRed = inkInfo.r > inkInfo.g + 36 && inkInfo.r > 175;
+            if (!isReadableDiffGreen && !isReadableDiffRed) {
+              if ((wantDark && inkInfo.lum < 0.44) || (!wantDark && inkInfo.lum > 0.66)) {
+                el.setAttribute('data-agy-el-ink', 'link');
+                touched = true;
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Harmonize harsh neutral borders
+      const bw = Number.parseFloat(cs.borderTopWidth || '0') || Number.parseFloat(cs.borderBottomWidth || '0');
+      if (bw > 0) {
+        const bInfo = parseCssColorInfo(cs.borderTopColor || cs.borderBottomColor);
+        if (bInfo && bInfo.a >= 0.12 && bInfo.sat <= 0.22) {
+          if ((wantDark && bInfo.lum > 0.55) || (!wantDark && (bInfo.lum < 0.45 || bInfo.lum > 0.92))) {
+            el.setAttribute('data-agy-el-border', '1');
+            touched = true;
+          }
+        }
+      }
+
+      if (touched) harmonizedNodes.push(el);
+      return true;
+    }
+
+    function harmonizeAddedNodes(mutations) {
+      const activeEl = getElementThemeConfig(settings);
+      if (!activeEl || !settings.elementSyncUi || !Array.isArray(mutations)) return;
+      const vpW = (window.visualViewport && window.visualViewport.width) || window.innerWidth || 1280;
+      const vpH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 800;
+      const wantDark = activeEl.mode !== 'light';
+      let budget = 220;
+
+      for (let m = 0; m < mutations.length && budget > 0; m++) {
+        const added = mutations[m] && mutations[m].addedNodes;
+        if (!added || !added.length) continue;
+        for (let i = 0; i < added.length && budget > 0; i++) {
+          const node = added[i];
+          if (!node || node.nodeType !== 1 || isOwnExtensionNode(node)) continue;
+          const role = (node.getAttribute && node.getAttribute('role')) || '';
+          const cls = typeof node.className === 'string' ? node.className : '';
+          const isOverlayCandidate =
+            node.parentElement === document.body ||
+            role === 'menu' ||
+            role === 'listbox' ||
+            role === 'dialog' ||
+            (node.hasAttribute &&
+              (node.hasAttribute('data-radix-popper-content-wrapper') ||
+                node.hasAttribute('data-radix-menu-content') ||
+                node.hasAttribute('data-radix-dialog-content') ||
+                node.hasAttribute('data-radix-portal') ||
+                node.hasAttribute('data-vaul-drawer') ||
+                node.hasAttribute('vaul-drawer'))) ||
+            /popover|dropdown|menu|dialog|modal|overlay|radix|cdk-overlay|settings|sheet|drawer|vaul/i.test(cls) ||
+            Boolean(
+              node.querySelector &&
+                node.querySelector(
+                  '[role="menu"], [role="listbox"], [role="dialog"], [data-radix-popper-content-wrapper], [data-vaul-drawer], [vaul-drawer]'
+                )
+            );
+          if (!isOverlayCandidate) continue;
+
+          if (harmonizeSingleElement(node, vpW, vpH, wantDark, true)) budget--;
+          if (node.querySelectorAll && budget > 0) {
+            const sub = node.querySelectorAll(HARMONIZE_NODE_SELECTOR);
+            for (let j = 0; j < sub.length && budget > 0; j++) {
+              if (harmonizeSingleElement(sub[j], vpW, vpH, wantDark, true)) budget--;
+            }
+          }
+        }
+      }
+    }
+
     function tagStageTransparent(activeEl, forceHarmonize) {
       if (!activeEl || !settings.elementSyncUi) {
         clearTransparent();
         return;
       }
       const now = performance.now ? performance.now() : Date.now();
-      if (!forceHarmonize && now - lastHarmonizeAt < 320) return;
+      if (!forceHarmonize && now - lastHarmonizeAt < 150) return;
       lastHarmonizeAt = now;
 
       clearTransparent();
@@ -4412,201 +4816,18 @@
         }
       }
 
-      // Full-App Surface & Cross-Mode Contrast Harmonizer:
-      // Adapts background, left sidebar, right file/artifact panel, top toolbar,
-      // sticky list/project bars, active sidebar pills, Automations / Plugins / Remote Control / Projects pages & cross-mode text contrast!
       if (!document.body || typeof document.body.querySelectorAll !== 'function') return;
       const vpW = (window.visualViewport && window.visualViewport.width) || window.innerWidth || 1280;
       const vpH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 800;
       const wantDark = activeEl.mode !== 'light';
 
-      const nodes = document.body.querySelectorAll(
-        'header, nav, aside, main, section, article, footer, form, input, textarea, select, [role="banner"], [role="navigation"], [role="complementary"], [role="main"], [role="dialog"], [role="menu"], [role="listbox"], [role="tabpanel"], [role="toolbar"], [data-testid], div, a, button, p, span, h1, h2, h3, h4, li, label, code, pre, strong, em, small, svg'
-      );
+      const nodes = document.body.querySelectorAll(HARMONIZE_NODE_SELECTOR);
       let processedVisible = 0;
       const maxVisible = 1400;
       for (let i = 0; i < nodes.length && processedVisible < maxVisible; i++) {
-        const el = nodes[i];
-        if (!el || isOwnExtensionNode(el)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width <= 2 || r.height <= 2 || r.bottom < -40 || r.top > vpH + 120) continue;
-        processedVisible++;
-
-        const tag = (el.tagName || '').toLowerCase();
-        const role = (el.getAttribute && el.getAttribute('role')) || '';
-        const testId = (el.getAttribute && el.getAttribute('data-testid')) || '';
-        const cls = typeof el.className === 'string' ? el.className : '';
-        if (testId === 'user-message' || testId === 'user-message-bubble') continue;
-        if (el.closest && el.closest('[data-testid="user-message"]')) continue;
-        if (cls.indexOf('surface-composer') !== -1) continue;
-
-        const cs = window.getComputedStyle(el);
-        let touched = false;
-
-        // 0. Clear opaque white/dark scroll-edge gradient fade masks (e.g. top/bottom of chat scroll viewport)
-        const bgImg = cs.backgroundImage || '';
-        if (bgImg.indexOf('gradient(') !== -1 && tag !== 'button' && tag !== 'a' && tag !== 'img') {
-          const isFadeOverlay =
-            cs.pointerEvents === 'none' ||
-            (r.width >= vpW * 0.32 && r.height <= 140 && (r.top <= 110 || r.bottom >= vpH - 220));
-          if (isFadeOverlay) {
-            el.setAttribute('data-agy-el-surface', 'fade');
-            harmonizedNodes.push(el);
-            continue;
-          }
+        if (harmonizeSingleElement(nodes[i], vpW, vpH, wantDark)) {
+          processedVisible++;
         }
-
-        // 1. Background surface harmonization (skip vibrant accent buttons/badges where chroma > 0.22)
-        const bgInfo = parseCssColorInfo(cs.backgroundColor);
-        if (bgInfo && bgInfo.a >= 0.08 && bgInfo.sat <= 0.22 && tag !== 'code' && tag !== 'svg') {
-          const isModal =
-            role === 'dialog' ||
-            role === 'menu' ||
-            role === 'listbox' ||
-            /dialog|modal|popover|dropdown|menu|cdk-overlay-pane/i.test(cls + ' ' + testId);
-          const isToolbar =
-            tag === 'header' ||
-            role === 'banner' ||
-            role === 'toolbar' ||
-            (r.top <= 24 && r.height >= 34 && r.height <= 88 && r.width >= vpW * 0.55);
-          const isInsideTopBar =
-            !isModal &&
-            !isToolbar &&
-            r.top <= 56 &&
-            r.height <= 56 &&
-            r.width < vpW * 0.55 &&
-            Boolean(el.closest && el.closest('header, [role="banner"], [role="toolbar"], [data-agy-el-surface="toolbar"]'));
-          const isSidePanel =
-            tag === 'aside' ||
-            tag === 'nav' ||
-            role === 'navigation' ||
-            role === 'complementary' ||
-            /sidebar|drawer|panel|artifact|file|explorer|inspector|right-pane|outline/i.test(testId + ' ' + cls) ||
-            (r.height >= vpH * 0.5 && r.width >= 150 && r.width <= vpW * 0.48 && (r.left <= 24 || r.right >= vpW - 24));
-          const isFullCanvas =
-            !isModal &&
-            !isToolbar &&
-            !isSidePanel &&
-            r.width >= vpW * 0.52 &&
-            r.height >= vpH * 0.46;
-          const isOpposingBg = wantDark ? bgInfo.lum > 0.46 : bgInfo.lum < 0.52 || bgInfo.lum > 0.94;
-          const isInChatStream = Boolean(
-            el.closest && el.closest('[data-testid="turn-cards-container"], [data-testid="agent-response"]')
-          );
-          const isInsideSidebar =
-            !isModal &&
-            !isToolbar &&
-            !isSidePanel &&
-            !isFullCanvas &&
-            r.height >= 24 &&
-            r.height <= 64 &&
-            r.width <= vpW * 0.45 &&
-            ((r.left <= 36 && r.right <= vpW * 0.42 && r.top >= 50) ||
-              Boolean(el.closest && el.closest('aside, nav, [role="navigation"], [data-agy-el-surface="sidebar"]')));
-          const isStickyOrListBar =
-            !isModal &&
-            !isToolbar &&
-            !isInsideTopBar &&
-            !isSidePanel &&
-            !isFullCanvas &&
-            !isInChatStream &&
-            tag !== 'input' &&
-            tag !== 'textarea' &&
-            tag !== 'select' &&
-            r.width >= vpW * 0.5 &&
-            r.height >= 24 &&
-            r.height <= 68 &&
-            (cs.position === 'sticky' ||
-              bgInfo.a >= 0.72 ||
-              role === 'listitem' ||
-              /project|section-header|group-header|sticky/i.test(testId + ' ' + cls));
-          const isInteractiveControl =
-            tag === 'input' ||
-            tag === 'textarea' ||
-            tag === 'select' ||
-            role === 'listitem' ||
-            role === 'tabpanel' ||
-            (!isInChatStream &&
-              (tag === 'article' ||
-                tag === 'section' ||
-                /card|tile|plugin|automation|remote|project|search/i.test(testId + ' ' + cls)));
-
-          if (isModal) {
-            el.setAttribute('data-agy-el-surface', 'popover');
-            touched = true;
-          } else if (isToolbar) {
-            el.setAttribute('data-agy-el-surface', 'toolbar');
-            touched = true;
-          } else if (isInsideTopBar) {
-            el.setAttribute('data-agy-el-surface', 'toolbar-item');
-            touched = true;
-          } else if (isSidePanel) {
-            el.setAttribute('data-agy-el-surface', 'sidebar');
-            touched = true;
-          } else if (isFullCanvas) {
-            el.setAttribute('data-agy-el-surface', 'canvas');
-            touched = true;
-          } else if (isInsideSidebar && isOpposingBg) {
-            el.setAttribute('data-agy-el-surface', 'active-pill');
-            touched = true;
-          } else if (isStickyOrListBar) {
-            el.setAttribute('data-agy-el-surface', 'row-glass');
-            touched = true;
-          } else if (isOpposingBg || isInteractiveControl) {
-            el.setAttribute('data-agy-el-surface', 'card');
-            touched = true;
-          }
-        }
-
-        // 2. Cross-mode ink contrast rescue (neutral text/icons + low-contrast dark blue links/code on dark themes!)
-        const inkInfo = parseCssColorInfo(cs.color);
-        if (inkInfo && inkInfo.a >= 0.15) {
-          let insideVibrantBtn = false;
-          if (!bgInfo || bgInfo.a < 0.2) {
-            const btnAnc = el.closest && el.closest('button, [role="button"], a');
-            if (btnAnc && btnAnc !== el) {
-              const btnBg = parseCssColorInfo(window.getComputedStyle(btnAnc).backgroundColor);
-              if (btnBg && btnBg.a >= 0.2 && btnBg.sat > 0.22) insideVibrantBtn = true;
-            }
-          } else if (bgInfo.sat > 0.22) {
-            insideVibrantBtn = true;
-          }
-          if (!insideVibrantBtn) {
-            if (inkInfo.sat <= 0.22) {
-              if (wantDark && inkInfo.lum < 0.58) {
-                el.setAttribute('data-agy-el-ink', inkInfo.lum < 0.34 ? 'primary' : 'muted');
-                touched = true;
-              } else if (!wantDark && inkInfo.lum > 0.52) {
-                el.setAttribute('data-agy-el-ink', inkInfo.lum > 0.74 ? 'primary' : 'muted');
-                touched = true;
-              }
-            } else {
-              // Rescue low-contrast colored text (e.g. dark blue links/inline-code on dark theme, or pale links on light Helium)
-              const isReadableDiffGreen = inkInfo.g > inkInfo.r + 36 && inkInfo.g > 125;
-              const isReadableDiffRed = inkInfo.r > inkInfo.g + 36 && inkInfo.r > 175;
-              if (!isReadableDiffGreen && !isReadableDiffRed) {
-                if ((wantDark && inkInfo.lum < 0.44) || (!wantDark && inkInfo.lum > 0.66)) {
-                  el.setAttribute('data-agy-el-ink', 'link');
-                  touched = true;
-                }
-              }
-            }
-          }
-        }
-
-        // 3. Harmonize harsh neutral borders
-        const bw = Number.parseFloat(cs.borderTopWidth || '0') || Number.parseFloat(cs.borderBottomWidth || '0');
-        if (bw > 0) {
-          const bInfo = parseCssColorInfo(cs.borderTopColor || cs.borderBottomColor);
-          if (bInfo && bInfo.a >= 0.12 && bInfo.sat <= 0.22) {
-            if ((wantDark && bInfo.lum > 0.55) || (!wantDark && (bInfo.lum < 0.45 || bInfo.lum > 0.92))) {
-              el.setAttribute('data-agy-el-border', '1');
-              touched = true;
-            }
-          }
-        }
-
-        if (touched) harmonizedNodes.push(el);
       }
     }
 
@@ -4653,12 +4874,13 @@
 
       const eff = getEffectiveScene();
       const hasHomeArt = Boolean(activeEl && activeEl.wallpapers && activeEl.wallpapers.home);
+      const settingsOpen = isSettingsOpen();
       const navListOpen = isNavListOccupyingViewport();
-      const isReadingSurface = Boolean(currentScene === 'chat' || navListOpen);
+      const isReadingSurface = Boolean(!settingsOpen && (currentScene === 'chat' || navListOpen));
       backdropEl.setAttribute('data-reading', isReadingSurface ? 'true' : 'false');
       mobileHudEl.setAttribute(
         'data-show',
-        activeEl && eff === 'home' && !navListOpen && (isPortrait || !hasHomeArt) ? 'true' : 'false'
+        activeEl && eff === 'home' && !navListOpen && !settingsOpen && (isPortrait || !hasHomeArt) ? 'true' : 'false'
       );
       procRenderer.resize();
     }
@@ -4763,8 +4985,44 @@
       if (isInitial) initialAgentScanDone = true;
     }
 
+    const imgRetryCount = new Map();
+    function bindWallpaperImgRetry(imgEl, layerEl, getFileAndOpacity) {
+      if (!imgEl || !imgEl.addEventListener) return;
+      imgEl.addEventListener('error', () => {
+        if (destroyed) return;
+        const info = getFileAndOpacity();
+        if (!info || !info.file) return;
+        const prev = imgRetryCount.get(info.file) || 0;
+        if (prev >= 3) return;
+        imgRetryCount.set(info.file, prev + 1);
+        elSvgBlobCache.delete(info.file);
+        const seq = loadSeq;
+        window.setTimeout(() => {
+          if (destroyed || seq !== loadSeq) return;
+          loadElementSvgBlobUrl(info.file, true).then((url) => {
+            if (destroyed || seq !== loadSeq || !url) return;
+            imgEl.src = url;
+            layerEl.style.opacity = String(info.opacity);
+          });
+        }, (prev + 1) * 900);
+      });
+    }
+    bindWallpaperImgRetry(homeImg, homeLayer, () => {
+      const a = getElementThemeConfig(settings);
+      return a && a.wallpapers ? { file: a.wallpapers.home, opacity: a.wallpapers.homeOpacity || 0.92 } : null;
+    });
+    bindWallpaperImgRetry(chatImg, chatLayer, () => {
+      const a = getElementThemeConfig(settings);
+      return a && a.wallpapers ? { file: a.wallpapers.chat, opacity: a.wallpapers.chatOpacity || 0.95 } : null;
+    });
+    bindWallpaperImgRetry(chatColImg, chatColLayer, () => {
+      const a = getElementThemeConfig(settings);
+      return a && a.wallpapers ? { file: a.wallpapers.chatColumn, opacity: a.wallpapers.chatColumnOpacity || 0.92 } : null;
+    });
+
     function apply(nextSettings) {
       if (nextSettings) settings = nextSettings;
+      injectGlobalStyles();
       const activeEl = getElementThemeConfig(settings);
       const root = document.documentElement;
       const body = document.body;
@@ -4842,6 +5100,7 @@
         '--agy-el-spectrum': p.spectrum,
         '--agy-el-card-glass': p.cardGlass,
         '--agy-el-card-strong-glass': p.cardStrongGlass,
+        '--agy-el-dialog-glass': themeColorToRgba(s.card, isLight ? 0.78 : 0.76),
         '--agy-el-sidebar-glass': themeColorToRgba(s.sidebar, isLight ? 0.72 : 0.66),
         '--agy-el-toolbar-glass': themeColorToRgba(s.sidebar, isLight ? 0.84 : 0.80),
         '--agy-el-row-glass': themeColorToRgba(s.card, isLight ? 0.52 : 0.42),
@@ -4928,17 +5187,20 @@
       syncStageGeometry(activeEl);
     }
 
-    function refreshScene() {
+    function refreshScene(forceHarmonize) {
       if (destroyed) return;
+      injectGlobalStyles();
       scanAgentThemeBlocks(!initialAgentScanDone);
       const activeEl = getElementThemeConfig(settings);
       if (!activeEl) return;
+      if (document.body && !backdropEl.isConnected) document.body.prepend(backdropEl);
+      if (document.body && !mobileHudEl.isConnected) document.body.appendChild(mobileHudEl);
       const next = detectSceneNow();
       if (next !== currentScene) {
         currentScene = next;
         apply(settings);
       } else {
-        tagStageTransparent(activeEl);
+        tagStageTransparent(activeEl, Boolean(forceHarmonize));
         syncStageGeometry(activeEl);
       }
     }
@@ -4946,13 +5208,30 @@
     const onResize = () => {
       if (!destroyed) syncStageGeometry(getElementThemeConfig(settings));
     };
+    let scrollTimer = null;
+    const onScroll = () => {
+      if (destroyed || scrollTimer !== null) return;
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = null;
+        const activeEl = getElementThemeConfig(settings);
+        if (!destroyed && activeEl) tagStageTransparent(activeEl, false);
+      }, 110);
+    };
+    const onOnline = () => {
+      if (destroyed) return;
+      imgRetryCount.clear();
+      apply(settings);
+    };
     window.addEventListener('resize', onResize, { passive: true });
     window.addEventListener('orientationchange', onResize, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    window.addEventListener('online', onOnline, { passive: true });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize, { passive: true });
 
     return {
       apply,
       refreshScene,
+      harmonizeAddedNodes,
       getEffectiveScene,
       showToast,
       applyCustomTheme,
@@ -4965,11 +5244,14 @@
         destroyed = true;
         if (toastEl) toastEl.remove();
         if (toastTimer) window.clearTimeout(toastTimer);
+        if (scrollTimer !== null) window.clearTimeout(scrollTimer);
         pendingTimers.forEach((tid) => window.clearTimeout(tid));
         pendingTimers.clear();
         procRenderer.destroy();
         window.removeEventListener('resize', onResize);
         window.removeEventListener('orientationchange', onResize);
+        window.removeEventListener('scroll', onScroll, { capture: true });
+        window.removeEventListener('online', onOnline);
         if (window.visualViewport) window.visualViewport.removeEventListener('resize', onResize);
         apply({ enabled: false, elementTheme: 'off' });
         backdropEl.remove();
@@ -5380,6 +5662,8 @@
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-transparent="1"],',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="canvas"],',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="page-header"],',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="modal-backdrop"],',
       ':root[data-agy-element-ui="1"] main,',
       ':root[data-agy-element-ui="1"] [data-testid="conversation-view"],',
       ':root[data-agy-element-ui="1"] [data-testid="session-chat-view"],',
@@ -5387,6 +5671,14 @@
       ':root[data-agy-element-ui="1"] [data-testid="autoscroll-viewport"],',
       ':root[data-agy-element-ui="1"] [data-ag-autoscroll="true"] {',
       '  background-color: transparent !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="page-header"],',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="modal-backdrop"] {',
+      '  background-image: none !important;',
+      '  border-color: transparent !important;',
+      '  box-shadow: none !important;',
+      '  backdrop-filter: none !important;',
+      '  -webkit-backdrop-filter: none !important;',
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="fade"] {',
       '  background-image: none !important;',
@@ -5427,11 +5719,95 @@
       '  background-color: var(--agy-el-card-strong-glass) !important;',
       '  border-color: var(--agy-el-card-border) !important;',
       '}',
-      ':root[data-agy-element-ui="1"] [data-agy-el-surface="popover"] {',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="dialog-card"] {',
+      '  background-color: var(--agy-el-dialog-glass, var(--agy-el-card-glass)) !important;',
+      '  border-color: var(--agy-el-card-border-strong) !important;',
+      '  color: var(--agy-el-fg);',
+      '  backdrop-filter: blur(18px) saturate(1.12);',
+      '  -webkit-backdrop-filter: blur(18px) saturate(1.12);',
+      '}',
+      ':root[data-agy-element-ui="1"] [data-agy-el-surface="popover"],',
+      ':root[data-agy-element-ui="1"] [role="menu"]:not(.agy-us-popover),',
+      ':root[data-agy-element-ui="1"] [role="listbox"]:not(.agy-us-popover),',
+      ':root[data-agy-element-ui="1"] [data-radix-menu-content],',
+      ':root[data-agy-element-ui="1"] [data-radix-dialog-content],',
+      ':root[data-agy-element-ui="1"] [data-radix-popper-content-wrapper] > [role],',
+      ':root[data-agy-element-ui="1"] [data-radix-popper-content-wrapper] > div,',
+      ':root[data-agy-element-ui="1"] [data-vaul-drawer],',
+      ':root[data-agy-element-ui="1"] [vaul-drawer],',
+      ':root[data-agy-element-ui="1"] [data-slot="popover-content"],',
+      ':root[data-agy-element-ui="1"] [data-slot="dropdown-menu-content"],',
+      ':root[data-agy-element-ui="1"] [data-slot="select-content"],',
+      ':root[data-agy-element-ui="1"] [data-slot="drawer-content"],',
+      ':root[data-agy-element-ui="1"] [data-slot="sheet-content"],',
+      ':root[data-agy-element-ui="1"] .cdk-overlay-pane > * {',
       '  background-color: var(--agy-el-popover-bg) !important;',
       '  border-color: var(--agy-el-card-border-strong) !important;',
-      '  backdrop-filter: blur(16px);',
-      '  -webkit-backdrop-filter: blur(16px);',
+      '  color: var(--agy-el-fg) !important;',
+      '  backdrop-filter: blur(18px) saturate(1.15);',
+      '  -webkit-backdrop-filter: blur(18px) saturate(1.15);',
+      '}',
+      '#agy-beta-badge {',
+      '  position: fixed;',
+      '  top: calc(env(safe-area-inset-top, 0px) + 3px);',
+      '  right: calc(env(safe-area-inset-right, 0px) + 8px);',
+      '  z-index: 2147482950;',
+      '  pointer-events: none;',
+      '  user-select: none;',
+      '  -webkit-user-select: none;',
+      '  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;',
+      '  font-size: 9.5px;',
+      '  font-weight: 600;',
+      '  letter-spacing: 0.25px;',
+      '  line-height: 1.25;',
+      '  padding: 2px 6px;',
+      '  border-radius: 999px;',
+      '  color: var(--agy-el-fg, #e2e8f0);',
+      '  background: var(--agy-el-card-glass, rgba(20, 24, 34, 0.72));',
+      '  border: 1px solid var(--agy-el-card-border-strong, rgba(148, 163, 184, 0.35));',
+      '  backdrop-filter: blur(8px);',
+      '  -webkit-backdrop-filter: blur(8px);',
+      '  opacity: 0.78;',
+      '}',
+      '@media (max-width: 600px) {',
+      '  #agy-beta-badge {',
+      '    top: calc(env(safe-area-inset-top, 0px) + 2px);',
+      '    right: 6px;',
+      '    font-size: 8.5px;',
+      '    padding: 1px 5px;',
+      '  }',
+      '}',
+      ':root[data-agy-element-ui="1"] [role="menuitem"],',
+      ':root[data-agy-element-ui="1"] [role="option"] {',
+      '  color: var(--agy-el-fg) !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] [role="menuitem"]:hover,',
+      ':root[data-agy-element-ui="1"] [role="menuitem"][data-highlighted],',
+      ':root[data-agy-element-ui="1"] [role="option"]:hover,',
+      ':root[data-agy-element-ui="1"] [role="option"][data-highlighted],',
+      ':root[data-agy-element-ui="1"] [role="option"][aria-selected="true"] {',
+      '  background-color: color-mix(in srgb, var(--agy-el-brand) 20%, transparent) !important;',
+      '  color: var(--agy-el-fg) !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] [data-agy-el-accent="spinner-svg"],',
+      ':root[data-agy-element-ui="1"] [data-testid*="spinner"],',
+      ':root[data-agy-element-ui="1"] [data-testid*="loading"],',
+      ':root[data-agy-element-ui="1"] [data-testid*="status-task-running"],',
+      ':root[data-agy-element-ui="1"] [class*="animate-spin"] {',
+      '  color: var(--agy-el-brand) !important;',
+      '  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--agy-el-brand) 42%, transparent));',
+      '}',
+      ':root[data-agy-element-ui="1"] svg[data-agy-el-accent="spinner-svg"] circle:not([fill="none"]),',
+      ':root[data-agy-element-ui="1"] svg[data-agy-el-accent="spinner-svg"] rect:not([fill="none"]),',
+      ':root[data-agy-element-ui="1"] svg[data-agy-el-accent="spinner-svg"] path:not([fill="none"]) {',
+      '  fill: var(--agy-el-brand) !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] svg[data-agy-el-accent="spinner-svg"] [stroke]:not([stroke="none"]) {',
+      '  stroke: var(--agy-el-brand) !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] [data-agy-el-accent="spinner-dot"] {',
+      '  background-color: var(--agy-el-brand) !important;',
+      '  box-shadow: 0 0 4px color-mix(in srgb, var(--agy-el-brand) 55%, transparent);',
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-ink="primary"] {',
       '  color: var(--agy-el-fg) !important;',
@@ -7349,9 +7725,9 @@
       elementsEngine
     );
 
-    function reconcileComposers() {
+    function reconcileComposers(force) {
       try {
-        elementsEngine.refreshScene();
+        elementsEngine.refreshScene(Boolean(force));
       } catch (_) {}
 
       // Remove detached or natively-covered composers
@@ -7378,17 +7754,30 @@
       }
     }
 
-    // Debounced MutationObserver to handle Angular -> React Mc2QKe lazy boot and SPA route changes
+    // Zero-flash synchronous pre-paint popover harmonizer + fast debounced reconciler for SPA route changes
     let scanTimer = null;
-    function scheduleReconcile() {
+    function scheduleReconcile(force) {
+      if (force) {
+        if (scanTimer !== null) {
+          window.clearTimeout(scanTimer);
+          scanTimer = null;
+        }
+        reconcileComposers(true);
+        return;
+      }
       if (scanTimer !== null) return;
       scanTimer = window.setTimeout(() => {
         scanTimer = null;
-        reconcileComposers();
-      }, 180);
+        reconcileComposers(false);
+      }, 90);
     }
 
-    const rootMo = new MutationObserver(scheduleReconcile);
+    const rootMo = new MutationObserver((mutations) => {
+      try {
+        if (mutations && mutations.length) elementsEngine.harmonizeAddedNodes(mutations);
+      } catch (_) {}
+      scheduleReconcile(false);
+    });
     rootMo.observe(document.documentElement, {
       childList: true,
       subtree: true,
@@ -7412,17 +7801,94 @@
       if (!document.hidden) checkSolarAuto(true);
     }, 60000);
     const onVisChange = () => {
-      if (!document.hidden) checkSolarAuto(true);
+      if (!document.hidden) {
+        checkSolarAuto(true);
+        scheduleReconcile(true);
+      }
+    };
+    const onPageShow = () => {
+      checkSolarAuto(false);
+      scheduleReconcile(true);
+    };
+    const onRouteChange = () => {
+      window.setTimeout(() => scheduleReconcile(true), 40);
+      window.setTimeout(() => scheduleReconcile(true), 240);
+    };
+    const BUILD_VERSION = '4.1.0-beta.7';
+    let betaBadgeEl = null;
+    if (/(?:beta|alpha|rc)/i.test(BUILD_VERSION)) {
+      betaBadgeEl = createEl('div', {
+        id: 'agy-beta-badge',
+        'aria-hidden': 'true',
+        textContent: 'v' + BUILD_VERSION,
+      });
+      if (document.body) document.body.appendChild(betaBadgeEl);
+    }
+
+    let tapFollowTimer1 = null;
+    let tapFollowTimer2 = null;
+    const onInteractiveTap = () => {
+      if (tapFollowTimer1 !== null) window.clearTimeout(tapFollowTimer1);
+      if (tapFollowTimer2 !== null) window.clearTimeout(tapFollowTimer2);
+      tapFollowTimer1 = window.setTimeout(() => {
+        tapFollowTimer1 = null;
+        scheduleReconcile(true);
+      }, 75);
+      tapFollowTimer2 = window.setTimeout(() => {
+        tapFollowTimer2 = null;
+        scheduleReconcile(true);
+      }, 360);
+    };
+    const onAnimFinish = () => {
+      scheduleReconcile(false);
     };
     document.addEventListener('visibilitychange', onVisChange);
+    document.addEventListener('pointerup', onInteractiveTap, { passive: true, capture: true });
+    document.addEventListener('transitionend', onAnimFinish, { passive: true, capture: true });
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('focus', onPageShow);
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
 
-    window.addEventListener('popstate', scheduleReconcile);
-    reconcileComposers();
+    // Hook SPA history navigation safely so navigating to Settings / Plugins / Remote Control / Chat updates immediately
+    let origPushState = null;
+    let origReplaceState = null;
+    try {
+      if (window.history && typeof window.history.pushState === 'function') {
+        origPushState = window.history.pushState;
+        window.history.pushState = function () {
+          const r = origPushState.apply(this, arguments);
+          onRouteChange();
+          return r;
+        };
+      }
+      if (window.history && typeof window.history.replaceState === 'function') {
+        origReplaceState = window.history.replaceState;
+        window.history.replaceState = function () {
+          const r = origReplaceState.apply(this, arguments);
+          onRouteChange();
+          return r;
+        };
+      }
+    } catch (_) {}
+
+    // Multi-stage cold-start stabilization burst for slow iOS/iPadOS PWA React hydration
+    const bootTimers = [140, 480, 1150, 2400, 4200].map((ms) =>
+      window.setTimeout(() => {
+        try {
+          if (betaBadgeEl && document.body && !betaBadgeEl.isConnected) document.body.appendChild(betaBadgeEl);
+          reconcileComposers(true);
+        } catch (_) {}
+      }, ms)
+    );
+
+    reconcileComposers(true);
 
     // Expose tiny diagnostic handle
     window[INSTANCE_KEY] = {
-      version: '4.1.0-beta.6',
-      reconcile: reconcileComposers,
+      version: BUILD_VERSION,
+      reconcile: () => reconcileComposers(true),
+      harmonizeAddedNodes: (m) => elementsEngine.harmonizeAddedNodes(m),
       computeSolarSchedule,
       getSolarSchedule: (d, tz, off) => computeSolarSchedule(d, tz, off),
       setSolarAuto: (enabled, nightKey) => {
@@ -7470,8 +7936,23 @@
       destroy: () => {
         popover.close();
         rootMo.disconnect();
+        if (scanTimer !== null) window.clearTimeout(scanTimer);
+        if (tapFollowTimer1 !== null) window.clearTimeout(tapFollowTimer1);
+        if (tapFollowTimer2 !== null) window.clearTimeout(tapFollowTimer2);
+        for (let i = 0; i < bootTimers.length; i++) window.clearTimeout(bootTimers[i]);
         window.clearInterval(solarTimer);
         document.removeEventListener('visibilitychange', onVisChange);
+        document.removeEventListener('pointerup', onInteractiveTap, { capture: true });
+        document.removeEventListener('transitionend', onAnimFinish, { capture: true });
+        window.removeEventListener('pageshow', onPageShow);
+        window.removeEventListener('focus', onPageShow);
+        window.removeEventListener('popstate', onRouteChange);
+        window.removeEventListener('hashchange', onRouteChange);
+        try {
+          if (origPushState && window.history) window.history.pushState = origPushState;
+          if (origReplaceState && window.history) window.history.replaceState = origReplaceState;
+        } catch (_) {}
+        if (betaBadgeEl) betaBadgeEl.remove();
         elementsEngine.destroy();
         attachments.forEach((att) => att.destroy());
         attachments.clear();

@@ -34,7 +34,7 @@ async function buildUserscriptBundle(filePath) {
 }
 
 function makeSrLoaderTemplate(markerAttr, loadingFlag, policyName, urlToken) {
-  return `(function(){if(typeof $response==="undefined"||!$response||typeof $response.body!=="string")return $done({});var h=$response.headers||{},ct="",csps=[];for(var k in h){if(!Object.prototype.hasOwnProperty.call(h,k))continue;var l=String(k).toLowerCase(),v=h[k];if(l==="content-type")ct=Array.isArray(v)?v.join(";"):String(v||"");else if(l==="content-security-policy"){if(Array.isArray(v))for(var i=0;i<v.length;i++)csps.push(String(v[i]));else if(v)csps.push(String(v))}}if(ct.toLowerCase().indexOf("text/html")===-1)return $done({});var b=$response.body;if(!b||b.indexOf(${JSON.stringify(markerAttr)})!==-1)return $done({});var n="";for(var j=0;j<csps.length;j++){var m=csps[j].match(/script-src[^;]*'nonce-([^'\\s]+)'/i);if(m&&m[1]){n=m[1];break}}if(!n){var m2=b.match(/<script[^>]*id=["']base-js["'][^>]*nonce=["']([^"']+)["']/i)||b.match(/<script[^>]*nonce=["']([^"']+)["']/i);if(m2&&m2[1])n=m2[1]}var sn=n.replace(/[^A-Za-z0-9+/=_-]/g,""),u=${JSON.stringify(urlToken)};var boot='(function(){if(window.${loadingFlag})return;window.${loadingFlag}=1;var tries=0;function go(){tries++;fetch('+JSON.stringify(u)+',{mode:"cors",credentials:"omit"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(c){if(!c)throw 0;var s=document.createElement("script");'+(sn?'s.setAttribute("nonce",'+JSON.stringify(sn)+');s.nonce='+JSON.stringify(sn)+';':'')+'var t=window.trustedTypes,p=null;if(t&&t.createPolicy){try{p=t.createPolicy(${JSON.stringify(policyName)},{createScript:function(x){return x}})}catch(e){}}s.text=p?p.createScript(c):c;(document.head||document.documentElement).appendChild(s)}).catch(function(){if(tries<3){setTimeout(go,tries*1800)}else{window.${loadingFlag}=0}})}go()})();';var tag='<script ${markerAttr}="1"'+(sn?' nonce="'+sn+'"':'')+'>'+boot+'<\\/script>';var out=/<\\/body>/i.test(b)?b.replace(/<\\/body>/i,function(x){return tag+x}):b+tag;$done({body:out})})();`;
+  return `(function(){if(typeof $response=="undefined"||!$response||typeof $response.body!="string")return $done({});var h=$response.headers||{},ct="",cs="";for(var k in h){var l=k.toLowerCase(),v=h[k];if(l=="content-type")ct+=v;else if(l=="content-security-policy")cs+=";"+v}if(ct.toLowerCase().indexOf("text/html")<0)return $done({});var b=$response.body;if(!b||b.indexOf(${JSON.stringify(markerAttr)})>-1)return $done({});var m=cs.match(/script-src[^;]*'nonce-([^'\\s]+)'/i)||b.match(/<script[^>]*id=["']base-js["'][^>]*nonce=["']([^"']+)["']/i)||b.match(/<script[^>]*nonce=["']([^"']+)["']/i),sn=(m&&m[1]||"").replace(/[^A-Za-z0-9+/=_-]/g,""),u=${JSON.stringify(urlToken)};var boot='(()=>{let W=window,d=document;if(W.${loadingFlag})return;W.${loadingFlag}=1;let tr=0,ok=0,u='+JSON.stringify(u)+';const go=()=>{if(ok)return;tr++;let q=tr>1?u+(u.includes("?")?"&":"?")+"_r="+tr:u,o={mode:"cors",credentials:"omit",cache:tr>1?"no-store":"no-cache"},ac=W.AbortController?new AbortController:0,tm=0;if(ac){o.signal=ac.signal;tm=setTimeout(()=>{try{ac.abort()}catch(e){}},7e3)}fetch(q,o).then(r=>{if(!r.ok)throw 0;return r.text()}).then(c=>{clearTimeout(tm);if(!c)throw 0;ok=1;let s=d.createElement("script");'+(sn?'s.setAttribute("nonce",'+JSON.stringify(sn)+');s.nonce='+JSON.stringify(sn)+';':'')+'let t=W.trustedTypes,p=0;if(t&&t.createPolicy)try{p=t.createPolicy(${JSON.stringify(policyName)},{createScript:x=>x})}catch(e){}s.text=p?p.createScript(c):c;(d.head||d.documentElement).appendChild(s)}).catch(()=>{clearTimeout(tm);if(tr<5)setTimeout(go,tr*900);else W.${loadingFlag}=0})},w=()=>{if(!ok&&!W.${loadingFlag}){W.${loadingFlag}=1;tr=0;go()}};addEventListener("online",w);addEventListener("pageshow",w);d.addEventListener("visibilitychange",()=>{if(!d.hidden)w()});go()})()';var tag='<script ${markerAttr}="1"'+(sn?' nonce="'+sn+'"':'')+'>'+boot+'<\\/script>';var out=/<\\/body>/i.test(b)?b.replace(/<\\/body>/i,function(x){return tag+x}):b+tag;$done({body:out})})();`;
 }
 
 function makeSrInlineWrapper(markerAttr) {
@@ -109,7 +109,7 @@ hostname = %APPEND% antigravity.google.com
 const srInlineMinJs = srInlinePrefix + JSON.stringify(snowBundle.minJs) + srInlineSuffix;
 const srElementsInlineMinJs = srElementsInlinePrefix + JSON.stringify(elementsBundle.minJs) + srElementsInlineSuffix;
 
-// Public artifacts (All-in-One v4.1.0-beta.6)
+// Public artifacts (All-in-One v4.1.0-beta.7)
 fs.writeFileSync(path.join(publicDir, 'antigravity-remote-snow.user.js'), snowBundle.fullSource, 'utf8');
 fs.writeFileSync(path.join(publicDir, 'snow.min.js'), snowBundle.minJs, 'utf8');
 fs.writeFileSync(path.join(publicDir, 'catgirl-sheet.webp'), catgirlWebpBuf);
@@ -125,7 +125,7 @@ fs.writeFileSync(
   'utf8'
 );
 
-// Public artifacts (Standalone Gemini-chan Elements v2.1.0-beta.6)
+// Public artifacts (Standalone Gemini-chan Elements v2.1.0-beta.7)
 fs.writeFileSync(path.join(publicDir, 'gemini-chan-elements.user.js'), elementsBundle.fullSource, 'utf8');
 fs.writeFileSync(path.join(publicDir, 'elements.min.js'), elementsBundle.minJs, 'utf8');
 fs.writeFileSync(
@@ -165,7 +165,7 @@ fs.writeFileSync(path.join(srcDir, 'generated-assets.js'), generatedAssetsModule
 console.log('Deduplicated build complete:');
 console.log(' - sr-loader.js (Shadowrocket RAM):', Buffer.byteLength(srLoaderTemplate), 'bytes');
 console.log(' - sr-elements-loader.js (Shadowrocket RAM):', Buffer.byteLength(srElementsLoaderTemplate), 'bytes');
-console.log(' - snow.min.js (All-in-One v4.1.0-beta.6):', Buffer.byteLength(snowBundle.minJs), 'bytes');
-console.log(' - elements.min.js (Standalone Elements v2.1.0-beta.6):', Buffer.byteLength(elementsBundle.minJs), 'bytes');
+console.log(' - snow.min.js (All-in-One v4.1.0-beta.7):', Buffer.byteLength(snowBundle.minJs), 'bytes');
+console.log(' - elements.min.js (Standalone Elements v2.1.0-beta.7):', Buffer.byteLength(elementsBundle.minJs), 'bytes');
 console.log(' - catgirl-sheet.webp:', catgirlWebpBuf.length, 'bytes');
 console.log(' - src/generated-assets.js:', Buffer.byteLength(generatedAssetsModule), 'bytes');
