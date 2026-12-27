@@ -203,6 +203,10 @@ function parseEdgeDefaults(searchParams) {
   if (autoApply === '0' || autoApply === 'false') out.agentAutoApply = false;
   else if (autoApply === '1' || autoApply === 'true') out.agentAutoApply = true;
 
+  const solar = searchParams.get('solar');
+  if (solar === '0' || solar === 'false') out.solarAuto = false;
+  else if (solar === '1' || solar === 'true') out.solarAuto = true;
+
   const cap = Number.parseInt(searchParams.get('cap') || '', 10);
   if (Number.isFinite(cap) && cap >= 16000 && cap <= 2000000) out.fallbackMaxTokens = cap;
 
@@ -215,6 +219,10 @@ function parseElementsEdgeDefaults(searchParams) {
   if (theme === 'carbon' || theme === 'neon' || theme === 'helium' || theme === 'christmas' || theme === 'off') {
     out.theme = theme;
   }
+  const solar = searchParams.get('solar');
+  if (solar === '0' || solar === 'false') out.solarAuto = false;
+  else if (solar === '1' || solar === 'true') out.solarAuto = true;
+
   const wallpaper = searchParams.get('wallpaper');
   if (wallpaper === 'auto' || wallpaper === 'home' || wallpaper === 'chat' || wallpaper === 'off') {
     out.wallpaperMode = wallpaper;
@@ -268,13 +276,14 @@ const SNOW_QUERY_KEYS = [
   'catRoll',
   'catBubbles',
   'theme',
+  'solar',
   'wallpaper',
   'autoApply',
   'lang',
   'cap',
 ];
 
-const ELEMENTS_QUERY_KEYS = ['theme', 'wallpaper', 'opacity', 'pet', 'emblem', 'ui', 'autoApply', 'lang'];
+const ELEMENTS_QUERY_KEYS = ['theme', 'solar', 'wallpaper', 'opacity', 'pet', 'emblem', 'ui', 'autoApply', 'lang'];
 
 function buildIndexHtml(origin) {
   const elementsModuleUrl = `${origin}/gemini-elements.sgmodule`;
@@ -389,7 +398,7 @@ function buildIndexHtml(origin) {
   <div class="wrap">
     <h1>✦ Antigravity 4.1 (Pre-release) · 全站跨深浅色 + 🎄 圣诞 + 双语紧凑菜单</h1>
     <div style="margin-bottom: 10px;">
-      <span class="badge">v4.1.0-beta.4 Pre-release</span>
+      <span class="badge">v4.1.0-beta.5 Pre-release</span>
       <span class="badge">全站跨深浅色自适应</span>
       <span class="badge">🎄 25 Xm 圣诞主题</span>
       <span class="badge">EN / 中文 双语</span>
@@ -445,7 +454,7 @@ function buildIndexHtml(origin) {
       </div>
       <code>${moduleUrl}</code>
       <div style="font-size: 12.5px; opacity: 0.78; margin-top: 8px;">
-        支持全参数预设（例：<code>?theme=christmas&amp;particles=christmas&amp;lang=en&amp;autoApply=1</code>）。已安装旧版模块的用户在 Shadowrocket 更新模块后强刷 PWA 即可生效 v4.1.0-beta.4！
+        支持全参数预设（例：<code>?theme=christmas&amp;particles=christmas&amp;lang=en&amp;autoApply=1</code>）。已安装旧版模块的用户在 Shadowrocket 更新模块后强刷 PWA 即可生效 v4.1.0-beta.5！
       </div>
     </div>
 
@@ -486,7 +495,7 @@ export default {
         {
           ok: true,
           service: 'antigravity-snow-pwa',
-          version: '4.1.0-beta.4',
+          version: '4.1.0-beta.5',
           themesUpstreamSha: THEME_UPSTREAM_SHA,
           sizes: {
             srLoaderBytes: SR_LOADER_TEMPLATE.length,

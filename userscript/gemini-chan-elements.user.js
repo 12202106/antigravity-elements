@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Gemini-chan Elements & Agent /theme Studio (Carbon / Neon / Helium / Christmas + AI Auto-Theme)
 // @namespace    https://antigravity.google.com/
-// @version      2.1.0-beta.4
-// @description  v4.1 Pre-release: 复刻 @OrangeOrcaDraws 的 Gemini-chan Elements（Carbon 06 C / Neon 10 Ne / Helium 02 He）并新增 🎄 Christmas（25 Xm）圣诞主题、全站跨深浅色面板自适应（背景/侧边栏/右侧文件栏/工具栏/Automations/Plugins/Remote Control）、中英双语（EN/中文）、紧凑双标签菜单与 Agent /theme 实时编辑自动投用引擎。
+// @version      2.1.0-beta.5
+// @description  v4.1 Pre-release: 复刻 @OrangeOrcaDraws 的 Gemini-chan Elements（Carbon 06 C / Neon 10 Ne / Helium 02 He）并新增 🎄 Christmas（25 Xm）圣诞主题、时区日出日落自动昼夜切换、聊天阅读护眼遮罩与高对比代码/链接、全站跨深浅色自适应、中英双语紧凑菜单与 Agent /theme 自动投用。
 // @author       Antigravity (Ported from OrangeOrcaDraws/gemini-chan-theme)
 // @match        https://antigravity.google.com/*
 // @run-at       document-idle
@@ -31,6 +31,9 @@
   const DEFAULT_SETTINGS = {
     lang: 'auto', // 'auto' | 'zh' | 'en'
     theme: 'carbon', // 'carbon' | 'neon' | 'helium' | 'christmas' | 'custom:<id>' | 'off'
+    solarAuto: true, // Auto day/night switching by local timezone + astronomical sunrise/sunset
+    solarDayTheme: 'helium',
+    solarNightTheme: 'carbon',
     wallpaperMode: 'auto', // 'auto' (Home art -> Chat orbital) | 'home' | 'chat' | 'off'
     wallpaperOpacity: 1.0, // multiplier 0.4 .. 1.0
     showChatColumnEmblem: true,
@@ -42,12 +45,146 @@
     respectReducedMotion: true,
   };
 
+  const TZ_COORDS_MAP = Object.freeze({
+    'Asia/Tokyo': [35.68, 139.69],
+    'Asia/Osaka': [34.69, 135.5],
+    'Asia/Seoul': [37.57, 126.98],
+    'Asia/Shanghai': [31.23, 121.47],
+    'Asia/Chongqing': [29.56, 106.55],
+    'Asia/Hong_Kong': [22.32, 114.17],
+    'Asia/Taipei': [25.03, 121.56],
+    'Asia/Singapore': [1.35, 103.82],
+    'Asia/Bangkok': [13.76, 100.5],
+    'Asia/Ho_Chi_Minh': [10.82, 106.63],
+    'Asia/Jakarta': [-6.21, 106.85],
+    'Asia/Manila': [14.6, 120.98],
+    'Asia/Kuala_Lumpur': [3.14, 101.69],
+    'Asia/Kolkata': [22.57, 88.36],
+    'Asia/Dubai': [25.2, 55.27],
+    'Asia/Riyadh': [24.71, 46.68],
+    'Europe/London': [51.51, -0.13],
+    'Europe/Dublin': [53.35, -6.26],
+    'Europe/Paris': [48.86, 2.35],
+    'Europe/Berlin': [52.52, 13.4],
+    'Europe/Amsterdam': [52.37, 4.9],
+    'Europe/Zurich': [47.37, 8.54],
+    'Europe/Madrid': [40.42, -3.7],
+    'Europe/Rome': [41.9, 12.5],
+    'Europe/Stockholm': [59.33, 18.07],
+    'Europe/Warsaw': [52.23, 21.01],
+    'Europe/Moscow': [55.76, 37.62],
+    'Europe/Istanbul': [41.01, 28.98],
+    'America/New_York': [40.71, -74.01],
+    'America/Toronto': [43.65, -79.38],
+    'America/Chicago': [41.88, -87.63],
+    'America/Denver': [39.74, -104.99],
+    'America/Los_Angeles': [34.05, -118.24],
+    'America/Vancouver': [49.28, -123.12],
+    'America/Phoenix': [33.45, -112.07],
+    'America/Mexico_City': [19.43, -99.13],
+    'America/Sao_Paulo': [-23.55, -46.63],
+    'America/Argentina/Buenos_Aires': [-34.6, -58.38],
+    'Pacific/Honolulu': [21.31, -157.86],
+    'Australia/Sydney': [-33.87, 151.21],
+    'Australia/Melbourne': [-37.81, 144.96],
+    'Australia/Brisbane': [-27.47, 153.03],
+    'Australia/Perth': [-31.95, 115.86],
+    'Pacific/Auckland': [-36.85, 174.76],
+  });
+
+  function resolveSolarCoords(tz, tzOffsetFromUtcMin) {
+    if (tz && TZ_COORDS_MAP[tz]) return TZ_COORDS_MAP[tz];
+    const eastMin = -tzOffsetFromUtcMin;
+    const estLon = Math.max(-180, Math.min(180, eastMin / 4));
+    const isSouth = /^(Australia\/|Pacific\/Auckland|America\/Sao_Paulo|America\/Argentina|Africa\/Johannesburg|America\/Santiago)/i.test(
+      tz || ''
+    );
+    return [isSouth ? -30 : 35, estLon];
+  }
+
+  function computeSolarSchedule(nowDate, tzOverride, utcOffsetMinOverride) {
+    const d = nowDate && typeof nowDate.getHours === 'function' ? nowDate : new Date();
+    let tz = tzOverride || '';
+    if (!tz) {
+      try {
+        tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch (_) {}
+    }
+    const rawOffsetMin =
+      typeof utcOffsetMinOverride === 'number' && Number.isFinite(utcOffsetMinOverride)
+        ? -utcOffsetMinOverride
+        : d.getTimezoneOffset();
+    const coords = resolveSolarCoords(tz, rawOffsetMin);
+    const lat = coords[0];
+    const lon = coords[1];
+    const startOfYear = new Date(d.getFullYear(), 0, 0);
+    const doy = Math.max(1, Math.min(366, Math.floor((d - startOfYear) / 86400000)));
+    const gamma = ((2 * Math.PI) / 365) * (doy - 1 + (d.getHours() - 12) / 24);
+    const eqTime =
+      229.18 *
+      (0.000075 +
+        0.001868 * Math.cos(gamma) -
+        0.032077 * Math.sin(gamma) -
+        0.014615 * Math.cos(2 * gamma) -
+        0.040849 * Math.sin(2 * gamma));
+    const decl =
+      0.006918 -
+      0.399912 * Math.cos(gamma) +
+      0.070257 * Math.sin(gamma) -
+      0.006758 * Math.cos(2 * gamma) +
+      0.000907 * Math.sin(2 * gamma) -
+      0.002697 * Math.cos(3 * gamma) +
+      0.00148 * Math.sin(3 * gamma);
+    const latRad = (lat * Math.PI) / 180;
+    const zenithRad = (90.833 * Math.PI) / 180;
+    const cosH = Math.cos(zenithRad) / (Math.cos(latRad) * Math.cos(decl)) - Math.tan(latRad) * Math.tan(decl);
+    const eastOffsetMin = -rawOffsetMin;
+    const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    let sunriseMin = 360;
+    let sunsetMin = 1080;
+    let isDay = true;
+    if (cosH > 1) {
+      isDay = false;
+      sunriseMin = 720;
+      sunsetMin = 720;
+    } else if (cosH < -1) {
+      isDay = true;
+      sunriseMin = 0;
+      sunsetMin = 1440;
+    } else {
+      const haDeg = (Math.acos(cosH) * 180) / Math.PI;
+      const solarNoonMin = 720 - 4 * lon - eqTime + eastOffsetMin;
+      sunriseMin = Math.max(0, Math.min(1439, Math.round(solarNoonMin - 4 * haDeg)));
+      sunsetMin = Math.max(0, Math.min(1439, Math.round(solarNoonMin + 4 * haDeg)));
+      isDay = nowMin >= sunriseMin && nowMin < sunsetMin;
+    }
+    const fmt = (m) =>
+      String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
+    return {
+      tz: tz || 'UTC' + (eastOffsetMin >= 0 ? '+' : '') + (eastOffsetMin / 60),
+      lat,
+      lon,
+      sunriseMin,
+      sunsetMin,
+      sunriseText: fmt(sunriseMin),
+      sunsetText: fmt(sunsetMin),
+      isDay,
+      phase: isDay ? 'day' : 'night',
+    };
+  }
+
   const I18N = Object.freeze({
     zh: {
       title: '✦ Elements & /theme v4.1',
       tabTheme: '🎨 主题',
       tabOptions: '⚙ 选项',
       langSwitch: 'EN',
+      solarToggle: '☀️/🌙 时区日出日落自动昼夜',
+      solarNightPick: '日落后切换',
+      solarDayNow: '当前白天',
+      solarNightNow: '当前夜晚',
+      solarSwitchedDay: '🌅 日出 · 已自动切至白天主题',
+      solarSwitchedNight: '🌆 日落 · 已自动切至夜间主题',
       customLib: '自定义主题库',
       delTheme: '删除此自定义主题',
       genTheme: '✨ AI 生成主题',
@@ -93,6 +230,12 @@
       tabTheme: '🎨 Theme',
       tabOptions: '⚙ Options',
       langSwitch: '中',
+      solarToggle: '☀️/🌙 Solar Sunrise/Sunset Auto Day/Night',
+      solarNightPick: 'Night theme',
+      solarDayNow: 'Daytime',
+      solarNightNow: 'Nighttime',
+      solarSwitchedDay: '🌅 Sunrise · Switched to Day Theme',
+      solarSwitchedNight: '🌆 Sunset · Switched to Night Theme',
       customLib: 'Custom Library',
       delTheme: 'Delete custom theme',
       genTheme: '✨ AI Theme',
@@ -164,7 +307,7 @@
       mode: 'dark',
       seeds: Object.freeze({
         background: '#1B1C20',
-        foreground: '#C6C8CE',
+        foreground: '#EEF0F6',
         primary: '#3D6CD4',
         primaryForeground: '#FFFFFF',
         sidebar: '#1C1D22',
@@ -219,7 +362,7 @@
       mode: 'dark',
       seeds: Object.freeze({
         background: '#1A1C25',
-        foreground: '#C6C8D2',
+        foreground: '#F1F0FA',
         primary: '#B84967',
         primaryForeground: '#FFFFFF',
         sidebar: '#1B1D27',
@@ -274,7 +417,7 @@
       mode: 'light',
       seeds: Object.freeze({
         background: '#C4CDDB',
-        foreground: '#262D40',
+        foreground: '#171E30',
         primary: '#3B71DC',
         primaryForeground: '#FFFFFF',
         sidebar: '#C6CFDD',
@@ -414,21 +557,48 @@
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
   }
 
+  function applySolarToSettings(settings, nowDate, tzOverride, utcOffsetMinOverride) {
+    if (!settings || !settings.solarAuto) return null;
+    const solar = computeSolarSchedule(nowDate, tzOverride, utcOffsetMinOverride);
+    const dayKey = settings.solarDayTheme && settings.solarDayTheme !== 'off' ? settings.solarDayTheme : 'helium';
+    const nightKey =
+      settings.solarNightTheme && settings.solarNightTheme !== 'off' ? settings.solarNightTheme : 'carbon';
+    const desired = solar.isDay ? dayKey : nightKey;
+    const changed = settings.theme !== desired;
+    settings.theme = desired;
+    return { solar, desired, changed };
+  }
+
   function loadSettings() {
     const edgeDefaults =
       typeof window.__AGY_ELEMENTS_EDGE_DEFAULTS__ === 'object' && window.__AGY_ELEMENTS_EDGE_DEFAULTS__
         ? window.__AGY_ELEMENTS_EDGE_DEFAULTS__
         : null;
     const base = Object.assign({}, DEFAULT_SETTINGS, edgeDefaults || {});
+    if (edgeDefaults && edgeDefaults.theme && edgeDefaults.solarAuto === undefined) {
+      base.solarAuto = false;
+    }
+    let hadSaved = false;
+    let parsed = null;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
+        hadSaved = true;
+        parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           Object.assign(base, parsed);
         }
       }
     } catch (_) {}
+    if (hadSaved && parsed && parsed.solarAuto === undefined) {
+      if (base.theme === 'off') {
+        base.solarAuto = false;
+      } else {
+        if (base.theme === 'neon' || base.theme === 'christmas') base.solarNightTheme = base.theme;
+        base.solarAuto = true;
+      }
+    }
+    if (base.solarAuto) applySolarToSettings(base);
     if (base.theme !== 'off' && !ELEMENTS[base.theme] && !String(base.theme || '').startsWith('custom:')) {
       base.theme = 'carbon';
     }
@@ -1386,6 +1556,32 @@
       '  object-position: center top;',
       '  display: block;',
       '}',
+      '.agy-el-scrim {',
+      '  position: absolute;',
+      '  inset: 0;',
+      '  pointer-events: none;',
+      '  opacity: 0;',
+      '  background: var(--agy-el-read-scrim, transparent);',
+      '  transition: opacity 360ms ease;',
+      '}',
+      '#agy-el-backdrop[data-reading="true"] .agy-el-scrim {',
+      '  opacity: 1;',
+      '}',
+      '.agy-el-solar-card {',
+      '  margin-top: 2px;',
+      '  padding: 7px 9px;',
+      '  border-radius: 10px;',
+      '  border: 1px solid rgba(148, 163, 184, 0.24);',
+      '  background: rgba(148, 163, 184, 0.08);',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  gap: 6px;',
+      '}',
+      '.agy-el-solar-meta {',
+      '  font-size: 10.5px;',
+      '  opacity: 0.84;',
+      '  line-height: 1.35;',
+      '}',
 
       '/* === Mobile Portrait Periodic Table Micro-HUD (placed safely below top app navbar) === */',
       '#agy-el-mobile-hud {',
@@ -1473,7 +1669,12 @@
       '}',
       ':root[data-agy-element-ui="1"] body {',
       '  background-color: transparent !important;',
+      '  color: var(--agy-el-fg);',
       '  isolation: isolate;',
+      '}',
+      ':root[data-agy-element-ui="1"][data-agy-element-mode="dark"] [data-testid="turn-cards-container"],',
+      ':root[data-agy-element-ui="1"][data-agy-element-mode="dark"] [data-testid="agent-response"] {',
+      '  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.48);',
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-transparent="1"],',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="canvas"],',
@@ -1491,10 +1692,11 @@
       '  box-shadow: none !important;',
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="toolbar"] {',
-      '  background-color: var(--agy-el-sidebar-glass) !important;',
+      '  background-color: var(--agy-el-toolbar-glass, var(--agy-el-sidebar-glass)) !important;',
       '  border-color: var(--agy-el-border) !important;',
-      '  backdrop-filter: blur(14px);',
-      '  -webkit-backdrop-filter: blur(14px);',
+      '  color: var(--agy-el-fg) !important;',
+      '  backdrop-filter: blur(16px);',
+      '  -webkit-backdrop-filter: blur(16px);',
       '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="toolbar-item"] {',
       '  background-color: transparent !important;',
@@ -1529,19 +1731,22 @@
       ':root[data-agy-element-ui="1"] [data-agy-el-ink="muted"] {',
       '  color: var(--agy-el-muted, var(--agy-el-fg)) !important;',
       '}',
+      ':root[data-agy-element-ui="1"] [data-agy-el-ink="link"] {',
+      '  color: var(--agy-el-link) !important;',
+      '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-border="1"] {',
       '  border-color: var(--agy-el-border) !important;',
       '}',
       ':root[data-agy-element-ui="1"] input::placeholder,',
       ':root[data-agy-element-ui="1"] textarea::placeholder {',
       '  color: var(--agy-el-muted, var(--agy-el-fg)) !important;',
-      '  opacity: 0.72;',
+      '  opacity: 0.78;',
       '}',
       ':root[data-agy-element-ui="1"] .surface-composer,',
       ':root[data-agy-element-ui="1"] #antigravity\\.agentSidePanelInputBox {',
       '  background-color: var(--agy-el-card-strong-glass) !important;',
       '  border-color: var(--agy-el-card-border-strong) !important;',
-      '  color: var(--agy-el-fg);',
+      '  color: var(--agy-el-fg) !important;',
       '  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), inset 0 1px 0 var(--agy-el-border) !important;',
       '  outline: none !important;',
       '  backdrop-filter: blur(16px);',
@@ -1551,7 +1756,7 @@
       '  background-color: var(--agy-el-card-strong-glass) !important;',
       '  border-color: var(--agy-el-card-border) !important;',
       '  box-shadow: none !important;',
-      '  color: var(--agy-el-fg);',
+      '  color: var(--agy-el-fg) !important;',
       '}',
       ':root[data-agy-element-ui="1"] .surface-composer .surface-composer-card,',
       ':root[data-agy-element-ui="1"] #antigravity\\.agentSidePanelInputBox .surface-composer-card {',
@@ -1562,13 +1767,14 @@
       ':root[data-agy-element-ui="1"] [data-testid="user-message-bubble"] {',
       '  background-color: var(--agy-el-card-strong-glass) !important;',
       '  border: 1px solid var(--agy-el-card-border) !important;',
-      '  color: var(--agy-el-fg);',
+      '  color: var(--agy-el-fg) !important;',
       '  backdrop-filter: blur(12px);',
       '  -webkit-backdrop-filter: blur(12px);',
       '}',
       ':root[data-agy-element-ui="1"] pre {',
       '  background-color: var(--agy-el-code-glass) !important;',
       '  border: 1px solid var(--agy-el-border-strong) !important;',
+      '  color: var(--agy-el-fg);',
       '  border-radius: 12px !important;',
       '  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16), inset 0 1px 0 var(--agy-el-border) !important;',
       '  backdrop-filter: blur(12px);',
@@ -1579,10 +1785,20 @@
       '  touch-action: pan-x pan-y;',
       '}',
       ':root[data-agy-element-ui="1"] :not(pre) > code {',
-      '  background-color: color-mix(in srgb, var(--agy-el-brand) 13%, var(--agy-el-card-glass)) !important;',
-      '  border: 1px solid var(--agy-el-border) !important;',
+      '  background-color: var(--agy-el-code-pill-bg, var(--agy-el-code-glass)) !important;',
+      '  color: var(--agy-el-code-ink, var(--agy-el-fg)) !important;',
+      '  border: 1px solid var(--agy-el-border-strong) !important;',
       '  border-radius: 5px;',
       '  padding: 0.1em 0.35em;',
+      '  text-shadow: none !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] :not(pre) > code a,',
+      ':root[data-agy-element-ui="1"] :not(pre) > code span {',
+      '  color: inherit !important;',
+      '}',
+      ':root[data-agy-element-ui="1"] [data-testid="turn-cards-container"] a:not([role="button"]),',
+      ':root[data-agy-element-ui="1"] [data-testid="agent-response"] a:not([role="button"]) {',
+      '  color: var(--agy-el-link) !important;',
       '}',
       ':root[data-agy-element-ui="1"] * {',
       '  scrollbar-width: thin;',
@@ -2176,6 +2392,7 @@
     const homeLayer = createEl('div', { className: 'agy-el-layer agy-el-layer-home' }, [homeImg]);
     const chatLayer = createEl('div', { className: 'agy-el-layer agy-el-layer-chat' }, [chatImg]);
     const chatColLayer = createEl('div', { className: 'agy-el-layer-chatcol' }, [chatColImg]);
+    const scrimEl = createEl('div', { className: 'agy-el-scrim' });
 
     const backdropEl = createEl('div', { id: 'agy-el-backdrop', 'aria-hidden': 'true' }, [
       glowEl,
@@ -2183,6 +2400,7 @@
       chatLayer,
       procCanvas,
       chatColLayer,
+      scrimEl,
     ]);
 
     // 6.2 Periodic Table micro-HUD (mobile portrait for 2K art, or Home for custom procedural themes)
@@ -2369,14 +2587,16 @@
       const wantDark = activeEl.mode !== 'light';
 
       const nodes = document.body.querySelectorAll(
-        'header, nav, aside, main, section, article, footer, form, input, textarea, select, [role="banner"], [role="navigation"], [role="complementary"], [role="main"], [role="dialog"], [role="menu"], [role="listbox"], [role="tabpanel"], [role="toolbar"], [data-testid], div, a, button, p, span, h1, h2, h3, h4, li, label'
+        'header, nav, aside, main, section, article, footer, form, input, textarea, select, [role="banner"], [role="navigation"], [role="complementary"], [role="main"], [role="dialog"], [role="menu"], [role="listbox"], [role="tabpanel"], [role="toolbar"], [data-testid], div, a, button, p, span, h1, h2, h3, h4, li, label, code, pre, strong, em, small, svg'
       );
-      const limit = Math.min(nodes.length, 900);
-      for (let i = 0; i < limit; i++) {
+      let processedVisible = 0;
+      const maxVisible = 1400;
+      for (let i = 0; i < nodes.length && processedVisible < maxVisible; i++) {
         const el = nodes[i];
         if (!el || isOwnExtensionNode(el)) continue;
         const r = el.getBoundingClientRect();
         if (r.width <= 2 || r.height <= 2 || r.bottom < -40 || r.top > vpH + 120) continue;
+        processedVisible++;
 
         const tag = (el.tagName || '').toLowerCase();
         const role = (el.getAttribute && el.getAttribute('role')) || '';
@@ -2403,7 +2623,7 @@
         }
 
         const bgInfo = parseCssColorInfo(cs.backgroundColor);
-        if (bgInfo && bgInfo.a >= 0.08 && bgInfo.sat <= 0.22) {
+        if (bgInfo && bgInfo.a >= 0.08 && bgInfo.sat <= 0.22 && tag !== 'code' && tag !== 'svg') {
           const isModal =
             role === 'dialog' ||
             role === 'menu' ||
@@ -2491,7 +2711,7 @@
         }
 
         const inkInfo = parseCssColorInfo(cs.color);
-        if (inkInfo && inkInfo.a >= 0.15 && inkInfo.sat <= 0.22) {
+        if (inkInfo && inkInfo.a >= 0.15) {
           let insideVibrantBtn = false;
           if (!bgInfo || bgInfo.a < 0.2) {
             const btnAnc = el.closest && el.closest('button, [role="button"], a');
@@ -2503,12 +2723,23 @@
             insideVibrantBtn = true;
           }
           if (!insideVibrantBtn) {
-            if (wantDark && inkInfo.lum < 0.52) {
-              el.setAttribute('data-agy-el-ink', inkInfo.lum < 0.28 ? 'primary' : 'muted');
-              touched = true;
-            } else if (!wantDark && inkInfo.lum > 0.56) {
-              el.setAttribute('data-agy-el-ink', inkInfo.lum > 0.78 ? 'primary' : 'muted');
-              touched = true;
+            if (inkInfo.sat <= 0.22) {
+              if (wantDark && inkInfo.lum < 0.58) {
+                el.setAttribute('data-agy-el-ink', inkInfo.lum < 0.34 ? 'primary' : 'muted');
+                touched = true;
+              } else if (!wantDark && inkInfo.lum > 0.52) {
+                el.setAttribute('data-agy-el-ink', inkInfo.lum > 0.74 ? 'primary' : 'muted');
+                touched = true;
+              }
+            } else {
+              const isReadableDiffGreen = inkInfo.g > inkInfo.r + 36 && inkInfo.g > 125;
+              const isReadableDiffRed = inkInfo.r > inkInfo.g + 36 && inkInfo.r > 175;
+              if (!isReadableDiffGreen && !isReadableDiffRed) {
+                if ((wantDark && inkInfo.lum < 0.44) || (!wantDark && inkInfo.lum > 0.66)) {
+                  el.setAttribute('data-agy-el-ink', 'link');
+                  touched = true;
+                }
+              }
             }
           }
         }
@@ -2580,6 +2811,8 @@
       const effectiveScene = getEffectiveScene();
       const hasHomeArt = Boolean(activeEl && activeEl.wallpapers && activeEl.wallpapers.home);
       const navListOpen = isNavListOccupyingViewport();
+      const isReadingSurface = Boolean(currentScene === 'chat' || navListOpen);
+      backdropEl.setAttribute('data-reading', isReadingSurface ? 'true' : 'false');
       const showHud = Boolean(
         activeEl &&
           effectiveScene === 'home' &&
@@ -2610,9 +2843,39 @@
 
       const s = el.seeds;
       const p = el.palette;
+      const isLight = el.mode === 'light';
+      const mutedInk = colorToRgba(s.foreground, isLight ? 0.74 : 0.80);
+      const linkInk = isLight
+        ? '#1D4ED8'
+        : el.key === 'neon'
+          ? '#F9A8D4'
+          : el.key === 'christmas'
+            ? '#FDE047'
+            : '#8EC5FF';
+      const codeInk = isLight ? '#1E3A8A' : '#FDE6A8';
+      const codePillBg = isLight ? 'rgba(222, 232, 248, 0.94)' : colorToRgba(s.background, 0.88);
+      const readScrim = isLight
+        ? 'linear-gradient(180deg, ' +
+          colorToRgba(s.background, 0.80) +
+          ' 0%, ' +
+          colorToRgba(s.background, 0.72) +
+          ' 48%, ' +
+          colorToRgba(s.background, 0.84) +
+          ' 100%)'
+        : 'linear-gradient(180deg, ' +
+          colorToRgba(s.background, 0.76) +
+          ' 0%, ' +
+          colorToRgba(s.background, 0.66) +
+          ' 48%, ' +
+          colorToRgba(s.background, 0.80) +
+          ' 100%)';
       const vars = {
         '--agy-el-bg': s.background,
         '--agy-el-fg': s.foreground,
+        '--agy-el-link': linkInk,
+        '--agy-el-code-ink': codeInk,
+        '--agy-el-code-pill-bg': codePillBg,
+        '--agy-el-read-scrim': readScrim,
         '--agy-el-primary': s.primary,
         '--agy-el-primary-fg': s.primaryForeground,
         '--agy-el-sidebar': s.sidebar,
@@ -2634,11 +2897,12 @@
         '--agy-el-rim': p.rim,
         '--agy-el-card-glass': p.cardGlass,
         '--agy-el-card-strong-glass': p.cardStrongGlass,
-        '--agy-el-sidebar-glass': colorToRgba(s.sidebar, el.mode === 'light' ? 0.68 : 0.62),
-        '--agy-el-row-glass': colorToRgba(s.card, el.mode === 'light' ? 0.44 : 0.36),
+        '--agy-el-sidebar-glass': colorToRgba(s.sidebar, isLight ? 0.72 : 0.66),
+        '--agy-el-toolbar-glass': colorToRgba(s.sidebar, isLight ? 0.84 : 0.80),
+        '--agy-el-row-glass': colorToRgba(s.card, isLight ? 0.52 : 0.42),
         '--agy-el-code-glass': p.codeGlass,
         '--agy-el-popover-bg': p.popoverBg,
-        '--agy-el-muted': p.mutedInk,
+        '--agy-el-muted': mutedInk,
       };
       for (const k of Object.keys(vars)) {
         root.style.setProperty(k, vars[k]);
@@ -3029,6 +3293,7 @@
                 'data-active': settings.theme === key ? 'true' : 'false',
                 style: { '--tile-accent': info.palette.brand },
                 onClick: () => {
+                  settings.solarAuto = false;
                   settings.theme = key;
                   saveSettings(settings);
                   applyAll();
@@ -3055,6 +3320,78 @@
         }
         popChildren.push(tileGrid);
 
+        // Solar Auto Day/Night toggle + live timezone sunrise/sunset schedule card
+        const solarToggleInput = createEl('input', {
+          type: 'checkbox',
+          checked: Boolean(settings.solarAuto),
+          onChange: () => {
+            settings.solarAuto = solarToggleInput.checked;
+            if (settings.solarAuto) applySolarToSettings(settings);
+            saveSettings(settings);
+            applyAll();
+            reopenPopover();
+          },
+        });
+        popChildren.push(
+          createEl('label', { className: 'agy-el-row' }, [
+            createEl('span', { textContent: t('solarToggle') }),
+            createEl('span', { className: 'agy-el-switch' }, [
+              solarToggleInput,
+              createEl('span', { className: 'agy-el-slider' }),
+            ]),
+          ])
+        );
+        if (settings.solarAuto) {
+          const solarInfo = computeSolarSchedule(new Date());
+          const phaseLabel = solarInfo.isDay ? t('solarDayNow') : t('solarNightNow');
+          const nightPills = createEl('div', { className: 'agy-el-pills', style: { flex: '1' } });
+          const nightOpts = [
+            { label: lang === 'zh' ? '06 碳' : 'Carbon', value: 'carbon' },
+            { label: lang === 'zh' ? '10 氖' : 'Neon', value: 'neon' },
+            { label: lang === 'zh' ? '🎄 圣诞' : 'Xmas', value: 'christmas' },
+          ];
+          for (let i = 0; i < nightOpts.length; i++) {
+            const no = nightOpts[i];
+            nightPills.appendChild(
+              createEl('button', {
+                type: 'button',
+                className: 'agy-el-pill',
+                textContent: no.label,
+                'data-active': (settings.solarNightTheme || 'carbon') === no.value ? 'true' : 'false',
+                onClick: () => {
+                  settings.solarNightTheme = no.value;
+                  applySolarToSettings(settings);
+                  saveSettings(settings);
+                  applyAll();
+                  reopenPopover();
+                },
+              })
+            );
+          }
+          popChildren.push(
+            createEl('div', { className: 'agy-el-solar-card' }, [
+              createEl('div', {
+                className: 'agy-el-solar-meta',
+                textContent:
+                  solarInfo.tz +
+                  ' · ☀️ ' +
+                  solarInfo.sunriseText +
+                  ' – 🌙 ' +
+                  solarInfo.sunsetText +
+                  ' · ' +
+                  phaseLabel,
+              }),
+              createEl('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
+                createEl('span', {
+                  textContent: t('solarNightPick'),
+                  style: { fontSize: '10.5px', opacity: '0.78', flexShrink: '0' },
+                }),
+                nightPills,
+              ]),
+            ])
+          );
+        }
+
         const customKeys = Object.keys(customThemes);
         if (customKeys.length > 0) {
           popChildren.push(
@@ -3074,6 +3411,7 @@
                   className: 'agy-el-custom-chip',
                   'data-active': settings.theme === ck ? 'true' : 'false',
                   onClick: () => {
+                    settings.solarAuto = false;
                     settings.theme = ck;
                     saveSettings(settings);
                     applyAll();
@@ -3273,22 +3611,54 @@
       if (!destroyed && !document.hidden) updateMiniPetVisuals();
     }, 2200);
 
+    function checkSolarAuto(notify) {
+      if (destroyed || !settings.solarAuto) return;
+      const res = applySolarToSettings(settings);
+      if (res && res.changed) {
+        saveSettings(settings);
+        applyAll();
+        if (notify) {
+          showToast(tr(settings, res.solar.isDay ? 'solarSwitchedDay' : 'solarSwitchedNight'));
+        }
+      }
+    }
+    const solarTimer = window.setInterval(() => {
+      if (!destroyed && !document.hidden) checkSolarAuto(true);
+    }, 60000);
+    const onVisChange = () => {
+      if (!destroyed && !document.hidden) checkSolarAuto(true);
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
     applyAll();
     scanAgentThemeBlocks(true);
 
     return {
-      version: '2.1.0-beta.4',
+      version: '2.1.0-beta.5',
       getSettings: () => Object.assign({}, settings),
+      computeSolarSchedule,
+      getSolarSchedule: (d, tz, off) => computeSolarSchedule(d, tz, off),
+      setSolarAuto: (enabled, nightKey) => {
+        settings.solarAuto = Boolean(enabled);
+        if (nightKey && resolveTheme(nightKey)) {
+          settings.solarNightTheme = nightKey;
+        }
+        if (settings.solarAuto) applySolarToSettings(settings);
+        saveSettings(settings);
+        applyAll();
+      },
       parseAgentTheme: parseAndNormalizeAgentTheme,
       listCustomThemes: () => Object.values(customThemes),
       applyAgentThemeJson: (raw) => {
         const parsed = parseAndNormalizeAgentTheme(typeof raw === 'string' ? raw : JSON.stringify(raw));
         if (!parsed) return false;
+        settings.solarAuto = false;
         applyCustomAgentTheme(parsed, false);
         return true;
       },
       setTheme: (key) => {
         if (key !== 'off' && !resolveTheme(key)) return;
+        settings.solarAuto = false;
         settings.theme = key;
         saveSettings(settings);
         applyAll();
@@ -3312,6 +3682,8 @@
         mo.disconnect();
         procRenderer.destroy();
         window.clearInterval(petTimer);
+        window.clearInterval(solarTimer);
+        document.removeEventListener('visibilitychange', onVisChange);
         window.removeEventListener('resize', onResize);
         window.removeEventListener('orientationchange', onResize);
         window.removeEventListener('popstate', scheduleRefresh);

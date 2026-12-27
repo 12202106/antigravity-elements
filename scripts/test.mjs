@@ -326,7 +326,7 @@ async function test(name, fn) {
   console.log(`  ✓ ${name}`);
 }
 
-console.log('Running antigravity-snow-pwa v4.1.0-beta.4 automated verification suite...\n');
+console.log('Running antigravity-snow-pwa v4.1.0-beta.5 automated verification suite...\n');
 
 // 1. Build artifact & Shadowrocket RAM budget checks
 await test('Build artifacts exist and Shadowrocket loaders stay under 2.2 KB', () => {
@@ -373,7 +373,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.0-beta.4');
+  assert.equal(health.version, '4.1.0-beta.5');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -545,13 +545,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.0-beta.4',
+      expectedVersion: '2.1.0-beta.5',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.0-beta.4',
+      expectedVersion: '4.1.0-beta.5',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -631,7 +631,11 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     const mockStickyBar = win.document.createElement('div');
     mockStickyBar.className = 'sticky top-0 project-group-header';
     mockStickyBar.getBoundingClientRect = () => ({ left: 0, top: 200, right: 1280, bottom: 244, width: 1280, height: 44 });
-    const mockNodes = [mockSidebar, mockHeading, mockVibrantBtn, mockFadeOverlay, mockStickyBar];
+    const mockDarkBlueLink = win.document.createElement('a');
+    mockDarkBlueLink.getBoundingClientRect = () => ({ left: 100, top: 300, right: 320, bottom: 320, width: 220, height: 20 });
+    const mockDiffGreen = win.document.createElement('span');
+    mockDiffGreen.getBoundingClientRect = () => ({ left: 100, top: 340, right: 160, bottom: 360, width: 60, height: 20 });
+    const mockNodes = [mockSidebar, mockHeading, mockVibrantBtn, mockFadeOverlay, mockStickyBar, mockDarkBlueLink, mockDiffGreen];
     win.document.body.querySelectorAll = () => mockNodes;
     win.getComputedStyle = (el) => {
       if (el === mockSidebar) {
@@ -660,16 +664,43 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
           borderTopWidth: '0px',
         };
       }
+      if (el === mockDarkBlueLink) {
+        return {
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          color: 'rgb(29, 78, 216)',
+          borderTopWidth: '0px',
+        };
+      }
+      if (el === mockDiffGreen) {
+        return {
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          color: 'rgb(74, 222, 128)',
+          borderTopWidth: '0px',
+        };
+      }
       return { backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(18, 20, 26)', borderTopLeftRadius: '16px', borderTopWidth: '0px' };
     };
 
     const code = fs.readFileSync(path.join(rootDir, t.rel), 'utf8');
     assert.ok(code.includes('max-width: none !important;'), `${t.rel} must set max-width: none !important on backdrop img to defeat Tailwind img clamp`);
+    assert.ok(code.includes('.agy-el-scrim'), `${t.rel} must include dynamic chat reading scrim`);
     vm.runInContext(code, ctx, { filename: t.rel });
 
     const api = win[t.key];
     assert.ok(api, `${t.rel} should expose window.${t.key}`);
     assert.equal(api.version, t.expectedVersion);
+
+    // Astronomical Solar Sunrise/Sunset verification (Tokyo Dec 27 winter & June 21 summer)
+    const tokyoNoonWinter = api.getSolarSchedule(new Date(2026, 11, 27, 11, 56, 0), 'Asia/Tokyo', 540);
+    assert.equal(tokyoNoonWinter.isDay, true, 'Tokyo 11:56 on Dec 27 must be daytime');
+    assert.ok(tokyoNoonWinter.sunriseMin >= 395 && tokyoNoonWinter.sunriseMin <= 425, `Tokyo Dec 27 sunrise ~06:49, got ${tokyoNoonWinter.sunriseText}`);
+    assert.ok(tokyoNoonWinter.sunsetMin >= 980 && tokyoNoonWinter.sunsetMin <= 1010, `Tokyo Dec 27 sunset ~16:35, got ${tokyoNoonWinter.sunsetText}`);
+
+    const tokyoEveningWinter = api.getSolarSchedule(new Date(2026, 11, 27, 17, 15, 0), 'Asia/Tokyo', 540);
+    assert.equal(tokyoEveningWinter.isDay, false, 'Tokyo 17:15 on Dec 27 must be nighttime (after sunset)');
+
+    const tokyoEveningSummer = api.getSolarSchedule(new Date(2026, 5, 21, 18, 15, 0), 'Asia/Tokyo', 540);
+    assert.equal(tokyoEveningSummer.isDay, true, 'Tokyo 18:15 on June 21 must still be daytime (summer sunset ~19:00)');
 
     // Non-theme JSON must be rejected
     assert.equal(api.parseAgentTheme('{"hello":"world","count":42}'), null);
@@ -703,7 +734,7 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(safe.particles, 'auto');
     assert.equal(safe.label.includes('\n'), false);
 
-    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + Fade Gradient + Sticky Row Glass
+    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + Fade Gradient + Sticky Row Glass + Dark Blue Link Rescue
     api[t.setThemeMethod]('christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element'), 'christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element-mode'), 'dark');
@@ -712,6 +743,8 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockVibrantBtn.getAttribute('data-agy-el-surface'), null, `${t.rel} must preserve vibrant accent button background`);
     assert.equal(mockFadeOverlay.getAttribute('data-agy-el-surface'), 'fade', `${t.rel} must neutralize opaque white scroll-edge gradient bars`);
     assert.equal(mockStickyBar.getAttribute('data-agy-el-surface'), 'row-glass', `${t.rel} must soften opaque sticky/project headers into translucent row-glass`);
+    assert.equal(mockDarkBlueLink.getAttribute('data-agy-el-ink'), 'link', `${t.rel} must rescue dark blue links/inline-code on dark themes`);
+    assert.equal(mockDiffGreen.getAttribute('data-agy-el-ink'), null, `${t.rel} must preserve readable green diff counts (+212)`);
 
     api.setLang('en');
     assert.equal(api.getLang(), 'en');
