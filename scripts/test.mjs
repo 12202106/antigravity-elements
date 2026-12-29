@@ -176,11 +176,48 @@ function createMockDomSandbox() {
       querySelectorAll() {
         return [];
       },
-      closest() {
-        return null;
-      },
-      matches() {
+      matches(sel) {
+        if (!sel || typeof sel !== 'string') return false;
+        const parts = sel.split(',');
+        for (let i = 0; i < parts.length; i++) {
+          const s = parts[i].trim();
+          if (!s) continue;
+          let ok = true;
+          const attrMatches = [...s.matchAll(/\[([^\]=]+)(?:=["']?([^\]"']*)["']?)?\]/g)];
+          for (const m of attrMatches) {
+            const k = m[1].trim();
+            const v = m[2];
+            if (v === undefined) {
+              if (!this.hasAttribute(k)) ok = false;
+            } else if (this.getAttribute(k) !== v) {
+              ok = false;
+            }
+          }
+          if (!ok) continue;
+          const stripped = s.replace(/\[[^\]]+\]/g, '');
+          const classMatches = [...stripped.matchAll(/\.([a-zA-Z0-9_-]+)/g)];
+          for (const cm of classMatches) {
+            const clsList = String(this.className || '').split(/\s+/);
+            if (!clsList.includes(cm[1])) ok = false;
+          }
+          if (!ok) continue;
+          const idMatch = stripped.match(/#([a-zA-Z0-9_\\.-]+)/);
+          if (idMatch && this.id !== idMatch[1].replace(/\\/g, '')) continue;
+          const tagOnly = stripped.replace(/\.[a-zA-Z0-9_-]+/g, '').replace(/#[a-zA-Z0-9_\\.-]+/g, '').trim();
+          if (tagOnly && tagOnly !== '*' && tagOnly.toUpperCase() !== this.tagName) continue;
+          return true;
+        }
         return false;
+      },
+      closest(sel) {
+        let cur = this;
+        let guard = 0;
+        while (cur && guard < 32) {
+          if (typeof cur.matches === 'function' && cur.matches(sel)) return cur;
+          cur = cur.parentElement;
+          guard++;
+        }
+        return null;
       },
       getBoundingClientRect() {
         return { left: 0, top: 0, right: 320, bottom: 240, width: 320, height: 240 };
@@ -380,7 +417,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.0');
+  assert.equal(health.version, '4.1.1-beta.10');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -552,13 +589,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.0',
+      expectedVersion: '2.1.1-beta.10',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.0',
+      expectedVersion: '4.1.1-beta.10',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -625,9 +662,12 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
   for (const t of targets) {
     const { ctx, win, storage } = createMockDomSandbox();
 
-    // Seed mock Light host nodes (white sidebar, dark text, white gradient fade bar, vibrant button)
+    // Seed mock Light host nodes (white sidebar + nested sidebar inner, dark text, white gradient fade bar, vibrant button, multimodal iframes, chat turns)
     const mockSidebar = win.document.createElement('aside');
     mockSidebar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 260, bottom: 800, width: 260, height: 800 });
+    const mockSidebarInner = win.document.createElement('nav');
+    mockSidebar.appendChild(mockSidebarInner);
+    mockSidebarInner.getBoundingClientRect = () => ({ left: 0, top: 44, right: 260, bottom: 760, width: 260, height: 716 });
     const mockHeading = win.document.createElement('h2');
     mockHeading.textContent = 'Automations';
     mockHeading.getBoundingClientRect = () => ({ left: 300, top: 80, right: 520, bottom: 112, width: 220, height: 32 });
@@ -659,9 +699,15 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     mockOffscreenBottomSheet.setAttribute('data-vaul-drawer', '');
     mockOffscreenBottomSheet.className = 'rounded-t-2xl bg-white';
     mockOffscreenBottomSheet.getBoundingClientRect = () => ({ left: 0, top: 860, right: 1280, bottom: 1320, width: 1280, height: 460 });
+    const mockComposer = win.document.createElement('div');
+    mockComposer.className = 'surface-composer';
     const mockVoiceActionBtn = win.document.createElement('button');
     mockVoiceActionBtn.className = 'rounded-full voice-dictation-btn';
+    mockComposer.appendChild(mockVoiceActionBtn);
     mockVoiceActionBtn.getBoundingClientRect = () => ({ left: 1120, top: 730, right: 1156, bottom: 766, width: 36, height: 36 });
+    const mockFloatingJumpBtn = win.document.createElement('button');
+    mockFloatingJumpBtn.className = 'rounded-full scroll-to-bottom-btn';
+    mockFloatingJumpBtn.getBoundingClientRect = () => ({ left: 640, top: 680, right: 676, bottom: 716, width: 36, height: 36 });
     const mockDarkBlueLink = win.document.createElement('a');
     mockDarkBlueLink.getBoundingClientRect = () => ({ left: 100, top: 300, right: 320, bottom: 320, width: 220, height: 20 });
     const mockDiffGreen = win.document.createElement('span');
@@ -672,8 +718,61 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     const mockOklchActivePill = win.document.createElement('a');
     mockSidebar.appendChild(mockOklchActivePill);
     mockOklchActivePill.getBoundingClientRect = () => ({ left: 12, top: 160, right: 240, bottom: 194, width: 228, height: 34 });
+
+    // Mock multimodal iframes: 1 sandboxed cross-origin iframe + 1 same-origin piano widget iframe
+    const mockSandboxedIframe = win.document.createElement('iframe');
+    Object.defineProperty(mockSandboxedIframe, 'contentDocument', {
+      get() {
+        throw new Error('SecurityError: cross-origin');
+      },
+    });
+    const mockSameOriginIframe = win.document.createElement('iframe');
+    const mockIframeTitle = win.document.createElement('div');
+    const mockIframePianoKey = win.document.createElement('button');
+    mockIframePianoKey.className = 'piano-key white-key';
+    const mockIframeHead = win.document.createElement('head');
+    const mockIframeDoc = {
+      nodeType: 9,
+      head: mockIframeHead,
+      documentElement: mockIframeHead,
+      body: {
+        querySelectorAll: () => [mockIframeTitle, mockIframePianoKey],
+      },
+      createElement: (tag) => win.document.createElement(tag),
+      getElementById: (id) => mockIframeHead.children.find((c) => c.id === id) || null,
+    };
+    mockSameOriginIframe.contentDocument = mockIframeDoc;
+    mockSameOriginIframe.contentWindow = {
+      getComputedStyle: (el) => {
+        if (el === mockIframeTitle) return { backgroundColor: 'rgba(0, 0, 0, 0)', color: 'rgb(15, 23, 42)' };
+        if (el === mockIframePianoKey) return { backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(15, 23, 42)' };
+        return { backgroundColor: 'rgba(0, 0, 0, 0)', color: 'rgb(15, 23, 42)' };
+      },
+    };
+
+    // Mock Native IntersectionObserver to test asymmetric top preload boost + upper-exit latch
+    const nativeIOInstances = [];
+    win.IntersectionObserver = function MockNativeIO(cb, opts) {
+      this._cb = cb;
+      this._opts = opts || {};
+      this.root = (opts && opts.root) || null;
+      this.rootMargin = (opts && opts.rootMargin) || '0px 0px 0px 0px';
+      this.thresholds = [0];
+      this.observed = [];
+      this.observe = (el) => this.observed.push(el);
+      this.unobserve = (el) => {
+        this.observed = this.observed.filter((x) => x !== el);
+      };
+      this.disconnect = () => {
+        this.observed = [];
+      };
+      this.takeRecords = () => [];
+      nativeIOInstances.push(this);
+    };
+
     const mockNodes = [
       mockSidebar,
+      mockSidebarInner,
       mockHeading,
       mockVibrantBtn,
       mockFadeOverlay,
@@ -684,14 +783,22 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
       mockSpinnerSvg,
       mockSpinnerDot,
       mockVoiceActionBtn,
+      mockFloatingJumpBtn,
       mockDarkBlueLink,
       mockDiffGreen,
       mockOklchSidebarItem,
       mockOklchActivePill,
     ];
-    win.document.body.querySelectorAll = () => mockNodes;
+    win.document.body.querySelectorAll = (sel) => {
+      if (sel === 'iframe') return [mockSandboxedIframe, mockSameOriginIframe];
+      if (typeof sel === 'string' && (sel.includes('agent-embed') || sel.includes('img') || sel.includes('svg'))) {
+        if (sel === 'iframe') return [mockSandboxedIframe, mockSameOriginIframe];
+        if (!sel.includes('header')) return [];
+      }
+      return mockNodes;
+    };
     win.getComputedStyle = (el) => {
-      if (el === mockSidebar) {
+      if (el === mockSidebar || el === mockSidebarInner) {
         return { backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(18, 20, 26)', borderTopWidth: '1px', borderTopColor: 'rgb(228, 232, 240)' };
       }
       if (el === mockHeading) {
@@ -765,6 +872,15 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
           borderTopWidth: '0px',
         };
       }
+      if (el === mockFloatingJumpBtn) {
+        return {
+          backgroundColor: 'rgb(255, 255, 255)',
+          color: 'rgb(18, 20, 26)',
+          borderTopLeftRadius: '9999px',
+          borderTopWidth: '1px',
+          borderTopColor: 'rgb(220, 226, 234)',
+        };
+      }
       if (el === mockDarkBlueLink) {
         return {
           backgroundColor: 'rgba(0, 0, 0, 0)',
@@ -807,9 +923,14 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.ok(api, `${t.rel} should expose window.${t.key}`);
     assert.equal(api.version, t.expectedVersion);
 
-    // Top-right Beta Build Badge must be omitted on stable builds
+    // Top-right Beta Build Badge must appear on beta builds and be omitted on stable builds
     const betaBadge = win.document.body.children.find((n) => n && n.id === 'agy-beta-badge');
-    assert.equal(betaBadge, undefined, `${t.rel} must not render #agy-beta-badge on stable builds`);
+    if (/(?:beta|alpha|rc)/i.test(t.expectedVersion)) {
+      assert.ok(betaBadge, `${t.rel} should render top-right #agy-beta-badge on beta builds`);
+      assert.equal(betaBadge.textContent, 'v' + t.expectedVersion);
+    } else {
+      assert.equal(betaBadge, undefined, `${t.rel} must not render #agy-beta-badge on stable builds`);
+    }
 
     // Astronomical Solar Sunrise/Sunset verification (Tokyo Dec 27 winter & June 21 summer)
     const tokyoNoonWinter = api.getSolarSchedule(new Date(2026, 11, 27, 11, 56, 0), 'Asia/Tokyo', 540);
@@ -855,11 +976,15 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(safe.particles, 'auto');
     assert.equal(safe.label.includes('\n'), false);
 
-    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + beta.7/beta.8 fixes
+    // Built-in Christmas theme + bilingual switcher + Cross-Mode Harmonizer + sidebar de-stacking + multimodal + anti-fold
     api[t.setThemeMethod]('christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element'), 'christmas');
     assert.equal(win.document.documentElement.getAttribute('data-agy-element-mode'), 'dark');
     assert.equal(mockSidebar.getAttribute('data-agy-el-surface'), 'sidebar', `${t.rel} should harmonize white sidebar under dark Christmas theme`);
+    assert.equal(mockSidebarInner.getAttribute('data-agy-el-surface'), 'sidebar-inner', `${t.rel} must de-stack nested sidebar inner containers so wallpaper shines through`);
+    const sidebarGlassVal = win.document.documentElement.style.getPropertyValue('--agy-el-sidebar-glass');
+    assert.ok(sidebarGlassVal && sidebarGlassVal.includes('0.10'), `${t.rel} dark sidebar glass alpha should be translucent (0.10), got ${sidebarGlassVal}`);
+    assert.equal(mockFloatingJumpBtn.getAttribute('data-agy-el-surface'), 'card', `${t.rel} must harmonize floating circular white scroll-jump button outside composer`);
     assert.equal(mockHeading.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} should rescue dark text under dark Christmas theme`);
     assert.equal(mockVibrantBtn.getAttribute('data-agy-el-surface'), null, `${t.rel} must preserve vibrant accent button background`);
     assert.equal(mockFadeOverlay.getAttribute('data-agy-el-surface'), 'fade', `${t.rel} must neutralize opaque white scroll-edge gradient bars`);
@@ -875,6 +1000,86 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockOklchActivePill.getAttribute('data-agy-el-surface'), 'active-pill', `${t.rel} must parse oklch() white active sidebar pill and retheme it`);
     assert.equal(mockOklchActivePill.getAttribute('data-agy-el-ink'), 'primary', `${t.rel} must parse color(srgb) text inside active sidebar pill`);
 
+    // Multimodal iframe adaptation: sandboxed cross-origin gets readable light plate; same-origin injects style & preserves piano keys
+    assert.equal(mockSandboxedIframe.getAttribute('data-agy-el-media'), 'embed-light-plate', `${t.rel} must give cross-origin light iframe a readable frosted plate on dark theme`);
+    assert.equal(mockSameOriginIframe.getAttribute('data-agy-el-media'), 'embed-adapted', `${t.rel} must adapt accessible same-origin iframe directly`);
+    assert.ok(mockIframeDoc.getElementById('agy-el-embed-style'), `${t.rel} must inject theme stylesheet into accessible iframe`);
+    assert.equal(mockIframeTitle.getAttribute('data-agy-emb-ink'), 'primary', `${t.rel} must rescue dark text inside accessible iframe`);
+    assert.equal(mockIframePianoKey.getAttribute('data-agy-emb-ctrl'), null, `${t.rel} must preserve piano keys inside interactive music widget`);
+
+    // Long-context Anti-Fold IntersectionObserver: top preload boost + upper-exit latch (while bottom sentinel stays untouched!)
+    assert.equal(win.document.documentElement.getAttribute('data-agy-antifold'), '1', `${t.rel} should enable data-agy-antifold=1 by default`);
+    const afStats = api.getAntiFoldStats();
+    assert.equal(afStats.enabled, true);
+    assert.equal(afStats.ioWrapped, true);
+    const mockTurnContainer = win.document.createElement('div');
+    mockTurnContainer.setAttribute('data-testid', 'turn-cards-container');
+    win.document.body.appendChild(mockTurnContainer);
+    const mockTurnCard = win.document.createElement('div');
+    mockTurnCard.textContent = 'Older message turn';
+    mockTurnContainer.appendChild(mockTurnCard);
+    const mockBottomSentinel = win.document.createElement('div');
+    mockBottomSentinel.setAttribute('data-testid', 'bottom-sentinel');
+    mockTurnContainer.appendChild(mockBottomSentinel);
+
+    const receivedEvents = [];
+    const testObs = new win.IntersectionObserver((entries) => {
+      for (const e of entries) receivedEvents.push({ target: e.target, isIntersecting: e.isIntersecting });
+    }, { rootMargin: '100px 0px 0px 0px' });
+    testObs.observe(mockTurnCard);
+    testObs.observe(mockBottomSentinel);
+    const boostedNative = nativeIOInstances.find((inst) => inst.observed.includes(mockTurnCard));
+    const plainNative = nativeIOInstances.find((inst) => inst.observed.includes(mockBottomSentinel));
+    assert.ok(boostedNative, `${t.rel} must route chat turns to top-boosted IntersectionObserver`);
+    assert.equal(boostedNative.rootMargin, '1800px 0px 0px 0px', `${t.rel} must boost ONLY top rootMargin to 1800px while preserving bottom 0px`);
+    assert.ok(plainNative && plainNative.rootMargin === '100px 0px 0px 0px', `${t.rel} must keep bottom sentinel on unmodified observer`);
+    // Top load-older sentinel MUST get boosted margin but MUST NOT suppress isIntersecting:false so multi-page loading keeps firing
+    const mockTopSentinel = win.document.createElement('div');
+    mockTopSentinel.setAttribute('data-testid', 'load-older-sentinel');
+    mockTurnContainer.appendChild(mockTopSentinel);
+    testObs.observe(mockTopSentinel);
+    boostedNative._cb([{ target: mockTopSentinel, isIntersecting: true, boundingClientRect: { bottom: 10 }, rootBounds: { top: 0 } }]);
+    boostedNative._cb([{ target: mockTopSentinel, isIntersecting: false, boundingClientRect: { bottom: -100 }, rootBounds: { top: 0 } }]);
+    assert.equal(
+      receivedEvents.filter((e) => e.target === mockTopSentinel).length,
+      2,
+      `${t.rel} must NOT suppress false transitions on top load-older sentinels`
+    );
+    // Simulate turn entering viewport -> latched -> then scrolling back down (exiting ABOVE viewport) -> MUST be suppressed!
+    boostedNative._cb([{ target: mockTurnCard, isIntersecting: true, boundingClientRect: { bottom: 200 }, rootBounds: { top: 0 } }]);
+    boostedNative._cb([{ target: mockTurnCard, isIntersecting: false, boundingClientRect: { bottom: -120 }, rootBounds: { top: 0 } }]);
+    assert.equal(
+      receivedEvents.filter((e) => e.target === mockTurnCard).length,
+      1,
+      `${t.rel} must suppress isIntersecting:false when an already-seen turn scrolls above viewport`
+    );
+    // Bottom 600px bidirectional sliding-window sentinel MUST ALWAYS stay on unmodified plain IO and NEVER be suppressed!
+    const mockTailTurn = win.document.createElement('div');
+    mockTailTurn.textContent = 'Latest turn content';
+    mockTailTurn.getBoundingClientRect = () => ({ left: 320, top: 600, right: 1100, bottom: 760, width: 780, height: 160 });
+    mockTurnContainer.appendChild(mockTailTurn);
+    const mockBotWinSentinel = win.document.createElement('div');
+    mockBotWinSentinel.getBoundingClientRect = () => ({ left: 320, top: 760, right: 1100, bottom: 761, width: 780, height: 1 });
+    mockTurnContainer.appendChild(mockBotWinSentinel);
+    const mockAfterSpacer = win.document.createElement('div');
+    mockTurnContainer.appendChild(mockAfterSpacer);
+    const botWinEvents = [];
+    const botWinObs = new win.IntersectionObserver((entries) => {
+      for (const e of entries) botWinEvents.push(e.isIntersecting);
+    }, { rootMargin: '600px 0px' });
+    botWinObs.observe(mockBotWinSentinel);
+    const botWinNative = nativeIOInstances.find((inst) => inst.observed.includes(mockBotWinSentinel));
+    assert.ok(botWinNative && botWinNative.rootMargin === '600px 0px', `${t.rel} must keep 600px bottom window sentinel on unmodified plain observer`);
+    botWinNative._cb([{ target: mockBotWinSentinel, isIntersecting: true, boundingClientRect: { bottom: 900 }, rootBounds: { top: 0 } }]);
+    assert.equal(botWinEvents.length, 1, `${t.rel} must NEVER suppress bottom 600px window sentinel (prevents Jump-to-Top blank-bottom bug)`);
+    // Bottom sentinel exiting viewport MUST still fire normally so autoscroll & jump-to-bottom button stay accurate!
+    plainNative._cb([{ target: mockBottomSentinel, isIntersecting: false, boundingClientRect: { bottom: 900 }, rootBounds: { top: 0 } }]);
+    assert.equal(
+      receivedEvents.filter((e) => e.target === mockBottomSentinel && e.isIntersecting === false).length,
+      1,
+      `${t.rel} must NOT suppress bottom scroll sentinel transitions`
+    );
+
     // Same-theme idempotency: repeat rescan MUST NOT strip/re-add attributes (prevents center logo & button flicker!)
     let strippedDuringSameTheme = false;
     const origRemoveAttr = mockHeading.removeAttribute.bind(mockHeading);
@@ -886,12 +1091,12 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(strippedDuringSameTheme, false, `${t.rel} must NOT strip data-agy-el-ink during same-theme rescan`);
     mockHeading.removeAttribute = origRemoveAttr;
 
-    // Circular solid black Voice/Dictation button must remain intact under Light Helium theme (no gray washout!)
+    // Circular solid black Voice/Dictation button inside composer must remain intact under Light Helium theme (no gray washout!)
     api[t.setThemeMethod]('helium');
     assert.equal(
       mockVoiceActionBtn.getAttribute('data-agy-el-surface'),
       null,
-      `${t.rel} must preserve solid circular Voice/Dictation action button on light Helium theme`
+      `${t.rel} must preserve solid circular Voice/Dictation action button inside composer on light Helium theme`
     );
     assert.equal(
       mockVoiceActionBtn.getAttribute('data-agy-el-ink'),
@@ -918,12 +1123,15 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(api.listCustomThemes().length, 1);
     assert.ok(storage.get('agy_custom_agent_themes_v1'));
 
-    // Cleanup on destroy removes all harmonized surface/ink/border/accent tags & beta badge
+    // Cleanup on destroy removes all harmonized surface/ink/border/accent/media/antifold tags & beta badge
     api.destroy();
     assert.equal(mockSidebar.getAttribute('data-agy-el-surface'), null);
+    assert.equal(mockSidebarInner.getAttribute('data-agy-el-surface'), null);
     assert.equal(mockHeading.getAttribute('data-agy-el-ink'), null);
     assert.equal(mockFadeOverlay.getAttribute('data-agy-el-surface'), null);
     assert.equal(mockSpinnerSvg.getAttribute('data-agy-el-accent'), null);
+    assert.equal(mockSandboxedIframe.getAttribute('data-agy-el-media'), null);
+    assert.equal(win.document.documentElement.getAttribute('data-agy-antifold'), null);
     assert.equal(win.document.body.children.some((n) => n && n.id === 'agy-beta-badge'), false);
   }
 });
