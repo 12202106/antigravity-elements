@@ -495,7 +495,7 @@ export default {
         {
           ok: true,
           service: 'antigravity-snow-pwa',
-          version: '4.1.1-beta.11',
+          version: '4.1.1-beta.12',
           themesUpstreamSha: THEME_UPSTREAM_SHA,
           sizes: {
             srLoaderBytes: SR_LOADER_TEMPLATE.length,

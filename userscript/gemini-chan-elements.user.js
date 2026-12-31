@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini-chan Elements & Agent /theme Studio (Carbon / Neon / Helium / Christmas + AI Auto-Theme)
 // @namespace    https://antigravity.google.com/
-// @version      2.1.1-beta.11
+// @version      2.1.1-beta.12
 // @description  复刻 @OrangeOrcaDraws 的 Gemini-chan Elements（Carbon 06 C / Neon 10 Ne / Helium 02 He）并新增 Christmas（25 Xm）圣诞主题、时区日出日落自动昼夜切换、聊天阅读遮罩与高对比代码/链接、全站跨深浅色自适应、中英双语紧凑菜单与 Agent /theme 自动投用。
 // @author       Antigravity (Ported from OrangeOrcaDraws/gemini-chan-theme)
 // @match        https://antigravity.google.com/*
@@ -14,7 +14,7 @@
 
   const INSTANCE_KEY = '__AGY_GEMINI_ELEMENTS_V1__';
   if (window[INSTANCE_KEY] || window.__AGY_REMOTE_SNOW_FX_V1__) return;
-  const BUILD_VERSION = '2.1.1-beta.11';
+  const BUILD_VERSION = '2.1.1-beta.12';
 
   const resizePerfState = {
     dragging: false,
@@ -4910,6 +4910,7 @@
         if (!settings.solarAuto) themeRows.push(solarRow);
         themeRows.push(
           makeToggleRow(t('syncUi'), 'syncUiPalette', '◈', '#3b82f6'),
+          makeToggleRow(t('antiFold'), 'antiFoldHistory', '🔒', '#10b981'),
           makeToggleRow(t('autoApply'), 'agentAutoApply', '⚡', '#8b5cf6')
         );
 
@@ -5327,26 +5328,323 @@
     };
   }
 
-  function createChatAntiFoldController() {
+  const bottomTrimState = {
+    active: true,
+    installed: false,
+    NativeIO: typeof window.IntersectionObserver === 'function' ? window.IntersectionObserver : null,
+    lastPath: (window.location && window.location.pathname) || '',
+    hasExpandedOlder: false,
+    tailEl: null,
+    tailSig: '',
+    watchedPaginationCount: 0,
+    botSuppressedCount: 0,
+  };
+
+  function resetBottomTrimRouteState(curPath) {
+    bottomTrimState.lastPath = curPath;
+    bottomTrimState.hasExpandedOlder = false;
+    bottomTrimState.tailEl = null;
+    bottomTrimState.tailSig = '';
+    bottomTrimState.botSuppressedCount = 0;
+  }
+
+  function parseMarginTopPx(rawMargin) {
+    const first = String(rawMargin || '0px')
+      .trim()
+      .split(/\s+/)[0];
+    if (!first || !first.endsWith('px')) return 0;
+    const n = Number.parseFloat(first);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function findTurnsListContainer(scroller) {
+    if (!scroller || !scroller.children) return scroller || null;
+    let cur = scroller;
+    for (let depth = 0; depth < 10 && cur && cur.children && cur.children.length > 0; depth++) {
+      const curH = Math.max(cur.scrollHeight || 0, cur.offsetHeight || 0);
+      let tallest = null;
+      let maxH = -1;
+      let tallCount = 0;
+      for (let i = 0; i < cur.children.length && i < 200; i++) {
+        const ch = cur.children[i];
+        const h = Math.max(ch.scrollHeight || 0, ch.offsetHeight || 0);
+        if (h >= 40) tallCount++;
+        if (h > maxH) {
+          maxH = h;
+          tallest = ch;
+        }
+      }
+      const hasDominantWrapper =
+        Boolean(tallest) &&
+        tallest.children &&
+        tallest.children.length > 0 &&
+        ((cur.children.length <= 2) || (curH > 0 && maxH >= curH * 0.65));
+      if (!hasDominantWrapper) {
+        if (tallCount >= 2 || cur.children.length >= 3) return cur;
+        break;
+      }
+      cur = tallest;
+    }
+    return cur || scroller;
+  }
+
+  function hasLoadNewerButtonInDom() {
+    try {
+      return Boolean(
+        document.querySelector(
+          '[data-testid*="load-newer"], [data-testid*="load-later"], [data-testid*="newer-messages"], [data-testid*="bottom-load"]'
+        )
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isInChatViewport(el, rootEl) {
+    const sel =
+      '[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"], [data-testid="turn-cards-container"], [data-testid="conversation-view"], [data-testid="session-chat-view"]';
+    if (el && el.nodeType === 1 && el.closest && el.closest(sel)) return true;
+    if (rootEl && rootEl.nodeType === 1 && rootEl.closest && rootEl.closest(sel)) return true;
+    return false;
+  }
+
+  function isTinyEmptySentinel(el) {
+    if (!el || el.nodeType !== 1) return false;
+    try {
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (r && r.height <= 24 && !(el.textContent || '').trim() && (!el.children || el.children.length === 0)) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function isTopPaginationSentinel(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tid = ((el.getAttribute && el.getAttribute('data-testid')) || '').toLowerCase();
+    const cls = typeof el.className === 'string' ? el.className.toLowerCase() : '';
+    if (/load-older|older|top-sentinel|head-sentinel|prepend|earlier/.test(tid + ' ' + cls)) return true;
+    if (isTinyEmptySentinel(el)) {
+      const parent = el.parentElement;
+      if (parent && parent.firstElementChild === el) return true;
+    }
+    return false;
+  }
+
+  function isRealLeafTurnNode(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tid = ((el.getAttribute && el.getAttribute('data-testid')) || '').toLowerCase();
+    if (tid === 'changed-files-card' || /sentinel|spacer|load-older|load-newer/.test(tid)) return false;
+    try {
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!r || r.height < 36) return false;
+      const txt = (el.textContent || '').trim();
+      if (txt.length < 8) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getTurnTextSig(el) {
+    try {
+      return (el && el.textContent ? el.textContent : '').replace(/\s+/g, ' ').trim().slice(0, 96);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function findLatestLeafTurn(hintEl) {
+    const sc =
+      (hintEl && hintEl.closest && hintEl.closest('[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]')) ||
+      document.querySelector('[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]');
+    const listRoot = sc ? findTurnsListContainer(sc) : hintEl && hintEl.parentElement;
+    if (listRoot && listRoot.children && listRoot.children.length) {
+      for (let j = listRoot.children.length - 1; j >= 0; j--) {
+        if (isRealLeafTurnNode(listRoot.children[j])) return listRoot.children[j];
+      }
+    }
+    if (hintEl && hintEl.parentElement && hintEl.parentElement.children) {
+      const kids = hintEl.parentElement.children;
+      let idx = -1;
+      for (let i = 0; i < kids.length; i++) {
+        if (kids[i] === hintEl) {
+          idx = i;
+          break;
+        }
+      }
+      const start = idx >= 0 ? idx - 1 : kids.length - 1;
+      for (let j = start, checked = 0; j >= 0 && checked < 8; j--, checked++) {
+        const sib = kids[j];
+        if (sib && sib.children && sib.children.length >= 2) {
+          const inner = findTurnsListContainer(sib);
+          if (inner && inner !== sib && inner.children) {
+            for (let k = inner.children.length - 1; k >= 0; k--) {
+              if (isRealLeafTurnNode(inner.children[k])) return inner.children[k];
+            }
+          }
+        }
+        if (isRealLeafTurnNode(sib)) return sib;
+      }
+    }
+    return null;
+  }
+
+  function captureLatestLeafTail(hintEl) {
+    const leaf = findLatestLeafTurn(hintEl);
+    if (!leaf) return false;
+    bottomTrimState.tailEl = leaf;
+    const sig = getTurnTextSig(leaf);
+    if (sig) bottomTrimState.tailSig = sig;
+    return true;
+  }
+
+  function isTailStillMounted(hintEl) {
+    const el = bottomTrimState.tailEl;
+    if (el && el.isConnected) {
+      try {
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (r && r.height >= 24) return true;
+      } catch (_) {}
+    }
+    if (bottomTrimState.tailSig) {
+      const curLast = findLatestLeafTurn(hintEl);
+      if (curLast && curLast.isConnected && getTurnTextSig(curLast) === bottomTrimState.tailSig) {
+        bottomTrimState.tailEl = curLast;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function shouldSuppressBottomTrim(sentinelEl) {
+    if (!bottomTrimState.active || !bottomTrimState.hasExpandedOlder) return false;
+    if (hasLoadNewerButtonInDom()) return false;
+    if (!isTailStillMounted(sentinelEl)) return false;
+    const sc =
+      (sentinelEl && sentinelEl.closest && sentinelEl.closest('[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]')) ||
+      document.querySelector('[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]');
+    if (sc && sc.clientHeight > 0 && sc.scrollHeight < sc.clientHeight * 1.25) {
+      return false;
+    }
+    return true;
+  }
+
+  function installEarlyBottomTrimLock() {
+    const NativeIO = bottomTrimState.NativeIO;
+    if (!NativeIO || NativeIO.__agyBottomTrimWrapped || bottomTrimState.installed) return;
+    const WrappedIntersectionObserver = function (callback, options) {
+      if (!(this instanceof WrappedIntersectionObserver)) {
+        throw new TypeError("Failed to construct 'IntersectionObserver': Please use the 'new' operator.");
+      }
+      const origMarginStr = (options && options.rootMargin) || '0px';
+      if (parseMarginTopPx(origMarginStr) < 200) {
+        return new NativeIO(callback, options);
+      }
+      const rootEl = options && options.root && options.root.nodeType === 1 ? options.root : null;
+      bottomTrimState.watchedPaginationCount++;
+
+      const guardedCallback = (entries, obs) => {
+        if (!bottomTrimState.active || !Array.isArray(entries) || !entries.length) {
+          return callback.call(this, entries, obs);
+        }
+        const curPath = (window.location && window.location.pathname) || '';
+        if (curPath !== bottomTrimState.lastPath) {
+          resetBottomTrimRouteState(curPath);
+        }
+        const out = [];
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          const tgt = e && e.target;
+          if (!tgt || !isInChatViewport(tgt, rootEl) || !isTinyEmptySentinel(tgt)) {
+            out.push(e);
+            continue;
+          }
+          if (isTopPaginationSentinel(tgt)) {
+            if (e.isIntersecting) {
+              if (!bottomTrimState.tailEl) captureLatestLeafTail(tgt);
+              bottomTrimState.hasExpandedOlder = true;
+            }
+            out.push(e);
+            continue;
+          }
+          if (e.isIntersecting) {
+            if (!bottomTrimState.hasExpandedOlder) {
+              captureLatestLeafTail(tgt);
+              out.push(e);
+              continue;
+            }
+            if (shouldSuppressBottomTrim(tgt)) {
+              bottomTrimState.botSuppressedCount++;
+              continue;
+            }
+            out.push(e);
+            continue;
+          }
+          if (!bottomTrimState.hasExpandedOlder) {
+            captureLatestLeafTail(tgt);
+          }
+          out.push(e);
+        }
+        if (out.length > 0) {
+          return callback.call(this, out, obs);
+        }
+      };
+
+      return new NativeIO(guardedCallback, options);
+    };
+    WrappedIntersectionObserver.__agyBottomTrimWrapped = true;
+    WrappedIntersectionObserver.prototype = NativeIO.prototype;
+    try {
+      window.IntersectionObserver = WrappedIntersectionObserver;
+      bottomTrimState.installed = true;
+    } catch (_) {}
+  }
+
+  function createChatAntiFoldController(settings) {
+    bottomTrimState.active = Boolean(settings && settings.antiFoldHistory !== false);
+    installEarlyBottomTrimLock();
     try {
       if (document.documentElement) document.documentElement.removeAttribute('data-agy-antifold');
     } catch (_) {}
+
     return {
-      setEnabled: () => {},
-      onRouteChange: () => {},
-      onChatMutation: () => {},
+      setEnabled: (enabled) => {
+        bottomTrimState.active = Boolean(enabled);
+      },
+      onRouteChange: () => {
+        const curPath = (window.location && window.location.pathname) || '';
+        if (curPath !== bottomTrimState.lastPath) {
+          resetBottomTrimRouteState(curPath);
+        }
+      },
+      onChatMutation: () => {
+        if (!bottomTrimState.active || isLayoutResizing()) return;
+        const sc = document.querySelector('[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]');
+        if (!sc) return;
+        const distBot = (sc.scrollHeight || 0) - ((sc.scrollTop || 0) + (sc.clientHeight || 0));
+        if (distBot < 220 && (!bottomTrimState.hasExpandedOlder || isTailStillMounted(sc))) {
+          captureLatestLeafTail(sc);
+        }
+      },
       getStats: () => ({
-        enabled: false,
-        ioWrapped: false,
-        latchedCount: 0,
-        boostedObsCount: 0,
-        plainObsCount: 0,
-        suppressedCount: 0,
-        preloadTopPx: 0,
+        enabled: bottomTrimState.active,
+        ioWrapped: bottomTrimState.installed,
+        mode: 'surgical-bottom-trim-lock',
+        hasExpandedOlder: bottomTrimState.hasExpandedOlder,
+        tailLocked: Boolean(bottomTrimState.tailEl),
+        tailOk: isTailStillMounted(null),
+        watchedPaginationCount: bottomTrimState.watchedPaginationCount,
+        botSuppressedCount: bottomTrimState.botSuppressedCount,
       }),
       destroy: () => {
+        bottomTrimState.active = false;
+        bottomTrimState.tailEl = null;
         try {
-          if (document.documentElement) document.documentElement.removeAttribute('data-agy-antifold');
+          if (bottomTrimState.installed && bottomTrimState.NativeIO) {
+            window.IntersectionObserver = bottomTrimState.NativeIO;
+            bottomTrimState.installed = false;
+          }
         } catch (_) {}
       },
     };
@@ -5357,6 +5655,12 @@
     const settings = loadSettings();
     window[INSTANCE_KEY] = createElementsController(settings);
   }
+
+  try {
+    const initialCfg = loadSettings();
+    bottomTrimState.active = initialCfg.antiFoldHistory !== false;
+    installEarlyBottomTrimLock();
+  } catch (_) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootstrap, { once: true });

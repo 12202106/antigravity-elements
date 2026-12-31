@@ -106,6 +106,9 @@ function createMockDomSandbox() {
       get isConnected() {
         return Boolean(this.parentNode);
       },
+      get firstElementChild() {
+        return children[0] || null;
+      },
       setAttribute(k, v) {
         attrs.set(String(k), String(v));
         if (k === 'id') this.id = String(v);
@@ -434,7 +437,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.1-beta.11');
+  assert.equal(health.version, '4.1.1-beta.12');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -606,13 +609,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.1-beta.11',
+      expectedVersion: '2.1.1-beta.12',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.1-beta.11',
+      expectedVersion: '4.1.1-beta.12',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -1029,11 +1032,105 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockIframeTitle.getAttribute('data-agy-emb-ink'), 'primary', `${t.rel} must rescue dark text inside accessible iframe`);
     assert.equal(mockIframePianoKey.getAttribute('data-agy-emb-ctrl'), null, `${t.rel} must preserve piano keys inside interactive music widget`);
 
-    // Native IntersectionObserver MUST NEVER be monkey-patched (protects iPhone/iPad chat virtualizer & scrolling!)
+    // Surgical Bottom-Trim Lock: fast-path native bypass, unmodified rootMargin, bottom-trim lock, and Jump-to-Top safety
     assert.equal(win.document.documentElement.getAttribute('data-agy-antifold'), null, `${t.rel} must NOT set data-agy-antifold override`);
-    const afStats = api.getAntiFoldStats();
-    assert.equal(afStats.ioWrapped, false, `${t.rel} must NOT wrap window.IntersectionObserver`);
-    assert.equal(win.IntersectionObserver.name, 'MockNativeIO', `${t.rel} must leave native window.IntersectionObserver untouched`);
+    const afStats0 = api.getAntiFoldStats();
+    assert.equal(afStats0.ioWrapped, true, `${t.rel} should install surgical bottom-trim lock wrapper`);
+    assert.equal(afStats0.mode, 'surgical-bottom-trim-lock');
+
+    // Invariant 1: Non-pagination observers (<200px margin) return a direct unmodified native observer
+    let nonPagCalls = 0;
+    const watchedBefore = afStats0.watchedPaginationCount;
+    const nonPagObs = new win.IntersectionObserver(
+      () => {
+        nonPagCalls++;
+      },
+      { rootMargin: '120px' }
+    );
+    assert.equal(nonPagObs.rootMargin, '120px', `${t.rel} must leave <200px observer rootMargin untouched`);
+    assert.equal(api.getAntiFoldStats().watchedPaginationCount, watchedBefore, `${t.rel} must bypass wrapper for <200px observers`);
+    nonPagObs._cb([{ target: mockHeading, isIntersecting: false }], nonPagObs);
+    assert.equal(nonPagCalls, 1, `${t.rel} non-pagination observer callback must run 100% natively`);
+
+    // Invariant 2: Pagination observers (>=200px) keep 100% unmodified rootMargin (NEVER inflated!)
+    const mockScroller = win.document.createElement('div');
+    mockScroller.setAttribute('data-testid', 'autoscroll-viewport');
+    mockScroller.clientHeight = 900;
+    mockScroller.scrollHeight = 4200;
+    mockScroller.scrollTop = 3300;
+    const mockChatList = win.document.createElement('div');
+    mockChatList.scrollHeight = 4200;
+    mockChatList.offsetHeight = 4200;
+    const mockTopSentinel = win.document.createElement('div');
+    mockTopSentinel.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 1, width: 800, height: 1 });
+    const mockTurnsWrapper = win.document.createElement('div');
+    mockTurnsWrapper.scrollHeight = 4000;
+    mockTurnsWrapper.offsetHeight = 4000;
+    const mockOlderTurn = win.document.createElement('div');
+    mockOlderTurn.textContent = 'Earlier conversation message from twenty minutes ago.';
+    mockOlderTurn.scrollHeight = 180;
+    mockOlderTurn.offsetHeight = 180;
+    mockOlderTurn.getBoundingClientRect = () => ({ left: 0, top: 100, right: 800, bottom: 280, width: 800, height: 180 });
+    const mockTailTurn = win.document.createElement('div');
+    mockTailTurn.textContent = 'Latest assistant message right at the bottom of the chat.';
+    mockTailTurn.scrollHeight = 160;
+    mockTailTurn.offsetHeight = 160;
+    mockTailTurn.getBoundingClientRect = () => ({ left: 0, top: 3800, right: 800, bottom: 3960, width: 800, height: 160 });
+    mockTurnsWrapper.appendChild(mockOlderTurn);
+    mockTurnsWrapper.appendChild(mockTailTurn);
+    const mockBotSentinel = win.document.createElement('div');
+    mockBotSentinel.getBoundingClientRect = () => ({ left: 0, top: 4000, right: 800, bottom: 4001, width: 800, height: 1 });
+    const mockBottomSpacer = win.document.createElement('div');
+    mockBottomSpacer.scrollHeight = 48;
+    mockBottomSpacer.offsetHeight = 48;
+    mockBottomSpacer.getBoundingClientRect = () => ({ left: 0, top: 4001, right: 800, bottom: 4049, width: 800, height: 48 });
+    mockChatList.appendChild(mockTopSentinel);
+    mockChatList.appendChild(mockTurnsWrapper);
+    mockChatList.appendChild(mockBotSentinel);
+    mockChatList.appendChild(mockBottomSpacer);
+    mockScroller.appendChild(mockChatList);
+    win.document.body.appendChild(mockScroller);
+
+    const pagEvents = [];
+    const pagObs = new win.IntersectionObserver(
+      (entries) => {
+        for (const en of entries) pagEvents.push({ target: en.target, isIntersecting: en.isIntersecting });
+      },
+      { root: mockScroller, rootMargin: '600px 0px' }
+    );
+    assert.equal(pagObs.rootMargin, '600px 0px', `${t.rel} must NEVER inflate pagination observer rootMargin`);
+
+    // Initial bottom sentinel intersection passes through and locks latest leaf turn
+    pagObs._cb([{ target: mockBotSentinel, isIntersecting: true }], pagObs);
+    assert.equal(pagEvents.length, 1, `${t.rel} initial bottom sentinel event must pass through`);
+    assert.equal(api.getAntiFoldStats().tailLocked, true, `${t.rel} should lock latest bottom leaf turn`);
+
+    // Invariant 3: Top sentinel load-older ALWAYS passes through (true & false) and marks hasExpandedOlder
+    pagObs._cb([{ target: mockTopSentinel, isIntersecting: true }], pagObs);
+    pagObs._cb([{ target: mockTopSentinel, isIntersecting: false }], pagObs);
+    assert.equal(pagEvents.length, 3, `${t.rel} top sentinel true/false must always pass through untouched`);
+    assert.equal(api.getAntiFoldStats().hasExpandedOlder, true);
+
+    // Returning to bottom while tailTurn is still mounted: bottom-trim MUST be suppressed!
+    pagObs._cb([{ target: mockBotSentinel, isIntersecting: true }], pagObs);
+    assert.equal(pagEvents.length, 3, `${t.rel} must suppress bottom trim when returning to bottom with loaded upper history`);
+    assert.equal(api.getAntiFoldStats().botSuppressedCount, 1);
+
+    // Bottom sentinel exiting (isIntersecting: false) must NEVER be suppressed
+    pagObs._cb([{ target: mockBotSentinel, isIntersecting: false }], pagObs);
+    assert.equal(pagEvents.length, 4, `${t.rel} bottom sentinel exit must never be suppressed`);
+
+    // Invariant 4: Jump-to-Top evicts tailTurn -> bottom sentinel MUST pass straight through (zero blank screen!)
+    mockTailTurn.remove();
+    const mockTopOnlyTurn = win.document.createElement('div');
+    mockTopOnlyTurn.textContent = 'Very first turn at the top of the conversation.';
+    mockTopOnlyTurn.scrollHeight = 140;
+    mockTopOnlyTurn.offsetHeight = 140;
+    mockTopOnlyTurn.getBoundingClientRect = () => ({ left: 0, top: 20, right: 800, bottom: 160, width: 800, height: 140 });
+    mockTurnsWrapper.appendChild(mockTopOnlyTurn);
+    pagObs._cb([{ target: mockBotSentinel, isIntersecting: true }], pagObs);
+    assert.equal(pagEvents.length, 5, `${t.rel} must pass bottom sentinel through after Jump-to-Top evicts tail turn`);
+    mockScroller.remove();
 
     // Multi-tab floating popover click regression test (catches missing helpers like clamp on Tab 2!)
     const walkNodes = (root, out = []) => {
