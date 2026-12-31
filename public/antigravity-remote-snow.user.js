@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity Remote Control 4.1 Elements, Christmas, Agent /theme & Gemini Catgirl FX
 // @namespace    https://antigravity.google.com/
-// @version      4.1.1-beta.10
+// @version      4.1.1-beta.11
 // @description  在 iPhone / iPad 与桌面网页版 Antigravity 上实现全站跨明暗主题适配（Carbon / Neon / Helium / 圣诞夜 + 时区日出日落自动昼夜切换 + 聊天阅读护眼遮罩与高对比代码/链接 + Agent /theme 自动投用）、分模式粒子引擎、精简分页菜单、中英双语切换与高清 6 态 Gemini 猫娘桌宠。
 // @author       Antigravity
 // @match        https://antigravity.google.com/*
@@ -15,7 +15,7 @@
   // Prevent duplicate injection
   const INSTANCE_KEY = '__AGY_REMOTE_SNOW_FX_V1__';
   if (window[INSTANCE_KEY]) return;
-  const BUILD_VERSION = '4.1.1-beta.10';
+  const BUILD_VERSION = '4.1.1-beta.11';
 
   // ============================================================================
   // 0. Zero-Lag Sidebar / Split-Pane Drag-Resize Performance Guard
@@ -745,6 +745,10 @@
   // ============================================================================
   // 2. Utilities (Trusted Types safe: zero innerHTML, zero Object.prototype edits)
   // ============================================================================
+  function clamp(v, lo, hi) {
+    return Number.isFinite(v) ? (v < lo ? lo : v > hi ? hi : v) : lo;
+  }
+
   function clamp01(v) {
     return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
   }
@@ -6645,20 +6649,6 @@
       '  color: var(--agy-el-fg) !important;',
       '  border-radius: 0 8px 8px 0;',
       '}',
-      ':root[data-agy-antifold="1"] [data-testid="turn-cards-container"] > *,',
-      ':root[data-agy-antifold="1"] [data-testid="autoscroll-viewport"] [data-testid*="turn"],',
-      ':root[data-agy-antifold="1"] [data-testid="autoscroll-viewport"] [data-testid="agent-response"],',
-      ':root[data-agy-antifold="1"] [data-testid="autoscroll-viewport"] [data-testid="user-message"] {',
-      '  content-visibility: visible !important;',
-      '}',
-      ':root[data-agy-antifold="1"] [data-testid="autoscroll-viewport"],',
-      ':root[data-agy-antifold="1"] [data-ag-autoscroll="true"] {',
-      '  overflow-anchor: auto !important;',
-      '}',
-      ':root[data-agy-antifold="1"] [data-testid="load-older-messages-button"],',
-      ':root[data-agy-antifold="1"] [data-testid="session-chat-load-older"] {',
-      '  overflow-anchor: none !important;',
-      '}',
       ':root[data-agy-element-ui="1"] [data-agy-el-surface="card"] {',
       '  background-color: var(--agy-el-card-strong-glass) !important;',
       '  border-color: var(--agy-el-card-border) !important;',
@@ -8416,7 +8406,6 @@
         if (!settings.solarAuto) themeGroupRows.push(solarRow);
         themeGroupRows.push(
           makeToggleRow(t('syncFullUi'), 'elementSyncUi', false, '◈', '#3b82f6'),
-          makeToggleRow(t('antiFold'), 'antiFoldHistory', false, '≡', '#10b981'),
           makeToggleRow(t('autoApply'), 'agentAutoApply', false, '⚡', '#8b5cf6')
         );
         children.push(
@@ -8746,109 +8735,8 @@
   }
 
   // ============================================================================
-  // Long-Context Anti-Fold, History Preload Boost & Scroll-Anchor Stabilizer
+  // Diagnostics Helpers & Native-Scroll Compatibility Controller
   // ============================================================================
-  const ANTI_FOLD_PRELOAD_TOP_PX = 1800;
-  const ANTI_FOLD_MAX_LATCHED = 220;
-  const antiFoldIoState = {
-    active: true,
-    installed: false,
-    NativeIO: typeof window.IntersectionObserver === 'function' ? window.IntersectionObserver : null,
-    latchedTargets: new Set(),
-    lastPath: (window.location && window.location.pathname) || '',
-    boostedObsCount: 0,
-    plainObsCount: 0,
-    suppressedCount: 0,
-    ioLogMap: new WeakMap(),
-    ioLogList: [],
-  };
-
-  function resetAntiFoldRouteState(curPath) {
-    antiFoldIoState.lastPath = curPath;
-    antiFoldIoState.latchedTargets.clear();
-    antiFoldIoState.ioLogList = [];
-  }
-
-  function parseMarginTopPx(rawMargin) {
-    const first = String(rawMargin || '0px')
-      .trim()
-      .split(/\s+/)[0];
-    if (!first || !first.endsWith('px')) return 0;
-    const n = Number.parseFloat(first);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function recordIoTargetMeta(tgt, kind, origMargin, isTop, isBot) {
-    if (!tgt || typeof tgt !== 'object') return null;
-    let rec = antiFoldIoState.ioLogMap.get(tgt);
-    if (!rec) {
-      const r = tgt.getBoundingClientRect ? tgt.getBoundingClientRect() : null;
-      rec = {
-        tag: (tgt.tagName || '').toLowerCase(),
-        tid: (tgt.getAttribute && tgt.getAttribute('data-testid')) || '',
-        kind,
-        topS: isTop ? 1 : 0,
-        botS: isBot ? 1 : 0,
-        m: origMargin || '',
-        h: r ? Math.round(r.height) : -1,
-        tN: 0,
-        fN: 0,
-        sN: 0,
-        lastB: null,
-        lastRT: null,
-      };
-      antiFoldIoState.ioLogMap.set(tgt, rec);
-      if (antiFoldIoState.ioLogList.length < 12) antiFoldIoState.ioLogList.push(rec);
-    }
-    return rec;
-  }
-
-  function isChatHistoryTargetEl(el, rootEl) {
-    const sel =
-      '[data-testid="turn-cards-container"], [data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"], [data-testid="conversation-view"], [data-testid="session-chat-view"], main';
-    if (el && el.nodeType === 1 && el.closest && el.closest(sel)) return true;
-    if (rootEl && rootEl.nodeType === 1 && rootEl.closest && rootEl.closest(sel)) return true;
-    return false;
-  }
-
-  function isTinyEmptySentinelEl(el) {
-    if (!el || el.nodeType !== 1) return false;
-    try {
-      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (r && r.height <= 24 && !(el.textContent || '').trim() && (!el.children || el.children.length === 0)) {
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  function isBottomScrollSentinelEl(el, origMargin) {
-    if (!el || el.nodeType !== 1) return false;
-    if (isTopLoadSentinelEl(el)) return false;
-    const tid = ((el.getAttribute && el.getAttribute('data-testid')) || '').toLowerCase();
-    const cls = typeof el.className === 'string' ? el.className.toLowerCase() : '';
-    if (/bottom|anchor|end-sentinel|scroll-sentinel|tail/.test(tid + ' ' + cls)) return true;
-    if (isTinyEmptySentinelEl(el)) {
-      const parent = el.parentElement;
-      if (parent && parent.lastElementChild === el && parent.firstElementChild !== el) return true;
-      // Non-top 1px pagination sentinels (e.g. 600px 0px bottom window sentinel) MUST stay on native unmodified IO!
-      if (parseMarginTopPx(origMargin) >= 200) return true;
-    }
-    return false;
-  }
-
-  function isTopLoadSentinelEl(el) {
-    if (!el || el.nodeType !== 1) return false;
-    const tid = ((el.getAttribute && el.getAttribute('data-testid')) || '').toLowerCase();
-    const cls = typeof el.className === 'string' ? el.className.toLowerCase() : '';
-    if (/load-older|older|top-sentinel|head-sentinel|prepend|earlier/.test(tid + ' ' + cls)) return true;
-    if (isTinyEmptySentinelEl(el)) {
-      const parent = el.parentElement;
-      if (parent && parent.firstElementChild === el) return true;
-    }
-    return false;
-  }
-
   function findTurnsListContainer(scroller) {
     if (!scroller || !scroller.children) return scroller || null;
     let cur = scroller;
@@ -8892,219 +8780,26 @@
     }
   }
 
-  function boostTopRootMarginValue(rawMargin) {
-    const tokens = String(rawMargin || '0px')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    const top = tokens[0] || '0px';
-    const right = tokens[1] !== undefined ? tokens[1] : top;
-    const bottom = tokens[2] !== undefined ? tokens[2] : top;
-    const left = tokens[3] !== undefined ? tokens[3] : right;
-    const topNum = top.endsWith('px') ? Number.parseFloat(top) : Number.NaN;
-    const boostedTop =
-      (Number.isFinite(topNum) ? Math.max(topNum, ANTI_FOLD_PRELOAD_TOP_PX) : ANTI_FOLD_PRELOAD_TOP_PX) + 'px';
-    return boostedTop + ' ' + right + ' ' + bottom + ' ' + left;
-  }
-
-  function installEarlyAntiFoldIoHook() {
-    const NativeIO = antiFoldIoState.NativeIO;
-    if (!NativeIO || NativeIO.__agyAntiFoldWrapped || antiFoldIoState.installed) return;
-    const WrappedIntersectionObserver = function (callback, options) {
-      if (!(this instanceof WrappedIntersectionObserver)) {
-        throw new TypeError("Failed to construct 'IntersectionObserver': Please use the 'new' operator.");
-      }
-      const origOpts = options ? Object.assign({}, options) : undefined;
-      const rootEl = origOpts && origOpts.root && origOpts.root.nodeType === 1 ? origOpts.root : null;
-      const origMarginStr = (origOpts && origOpts.rootMargin) || '0px';
-      let nativePlain = null;
-      let nativeBoosted = null;
-      const observedKind = new Map();
-
-      const filteredCallback = (entries) => {
-        if (!antiFoldIoState.active || !Array.isArray(entries) || !entries.length) {
-          return callback.call(this, entries, this);
-        }
-        const curPath = (window.location && window.location.pathname) || '';
-        if (curPath !== antiFoldIoState.lastPath) {
-          resetAntiFoldRouteState(curPath);
-        }
-        const out = [];
-        for (let i = 0; i < entries.length; i++) {
-          const e = entries[i];
-          const tgt = e && e.target;
-          if (!tgt) {
-            out.push(e);
-            continue;
-          }
-          const rec = antiFoldIoState.ioLogMap.get(tgt);
-          const rootTop = e.rootBounds ? e.rootBounds.top : 0;
-          const rectBottom = e.boundingClientRect ? e.boundingClientRect.bottom : 99999;
-          if (rec) {
-            if (e.isIntersecting) rec.tN++;
-            else rec.fN++;
-            rec.lastB = Math.round(rectBottom);
-            rec.lastRT = Math.round(rootTop);
-          }
-
-          // Top load-older sentinels: boosted 1800px top margin, NEVER suppress any transitions
-          if (isTopLoadSentinelEl(tgt)) {
-            out.push(e);
-            continue;
-          }
-
-          if (e.isIntersecting) {
-            if (!isBottomScrollSentinelEl(tgt, origMarginStr) && antiFoldIoState.latchedTargets.size < ANTI_FOLD_MAX_LATCHED) {
-              antiFoldIoState.latchedTargets.add(tgt);
-            }
-            out.push(e);
-            continue;
-          }
-          // Non-sentinel chat cards (e.g. lazy card with 120px margin): keep mounted after seen above viewport
-          if (antiFoldIoState.latchedTargets.has(tgt) && tgt.isConnected !== false) {
-            if (rectBottom <= rootTop + 220) {
-              antiFoldIoState.suppressedCount++;
-              if (rec) rec.sN++;
-              continue;
-            }
-          } else if (antiFoldIoState.latchedTargets.has(tgt) && tgt.isConnected === false) {
-            antiFoldIoState.latchedTargets.delete(tgt);
-          }
-          out.push(e);
-        }
-        if (out.length > 0) {
-          return callback.call(this, out, this);
-        }
-      };
-
-      const ensurePlain = () => {
-        if (!nativePlain) nativePlain = new NativeIO((entries) => callback.call(this, entries, this), origOpts);
-        return nativePlain;
-      };
-      const ensureBoosted = () => {
-        if (!nativeBoosted) {
-          const boostedOpts = Object.assign({}, origOpts || {}, {
-            rootMargin: boostTopRootMarginValue(origOpts && origOpts.rootMargin),
-          });
-          nativeBoosted = new NativeIO(filteredCallback, boostedOpts);
-        }
-        return nativeBoosted;
-      };
-
-      this.observe = (target) => {
-        if (!target) return;
-        const isTop = isTopLoadSentinelEl(target);
-        const isBot = isBottomScrollSentinelEl(target, origMarginStr);
-        const inChat = isChatHistoryTargetEl(target, rootEl);
-        if (antiFoldIoState.active && inChat && !isBot) {
-          observedKind.set(target, 'boosted');
-          antiFoldIoState.boostedObsCount++;
-          recordIoTargetMeta(target, 'boosted', origMarginStr, isTop, isBot);
-          ensureBoosted().observe(target);
-        } else {
-          // Bottom sentinels (including 600px bidirectional window sentinel) ALWAYS stay on native unmodified IO!
-          observedKind.set(target, 'plain');
-          antiFoldIoState.plainObsCount++;
-          recordIoTargetMeta(target, 'plain', origMarginStr, isTop, isBot);
-          ensurePlain().observe(target);
-        }
-      };
-      this.unobserve = (target) => {
-        const kind = observedKind.get(target);
-        observedKind.delete(target);
-        antiFoldIoState.latchedTargets.delete(target);
-        if (kind === 'boosted' && nativeBoosted) nativeBoosted.unobserve(target);
-        else if (nativePlain) nativePlain.unobserve(target);
-      };
-      this.disconnect = () => {
-        observedKind.forEach((_, tgt) => antiFoldIoState.latchedTargets.delete(tgt));
-        observedKind.clear();
-        if (nativePlain) nativePlain.disconnect();
-        if (nativeBoosted) nativeBoosted.disconnect();
-      };
-      this.takeRecords = () => {
-        const r1 = nativePlain ? nativePlain.takeRecords() : [];
-        const r2 = nativeBoosted ? nativeBoosted.takeRecords() : [];
-        return r1.concat(r2);
-      };
-      Object.defineProperties(this, {
-        root: { get: () => (origOpts && origOpts.root) || null },
-        rootMargin: {
-          get: () =>
-            nativeBoosted
-              ? nativeBoosted.rootMargin
-              : (origOpts && origOpts.rootMargin) || '0px 0px 0px 0px',
-        },
-        thresholds: {
-          get: () =>
-            nativeBoosted
-              ? nativeBoosted.thresholds
-              : nativePlain
-                ? nativePlain.thresholds
-                : Array.isArray(origOpts && origOpts.threshold)
-                  ? origOpts.threshold
-                  : [typeof (origOpts && origOpts.threshold) === 'number' ? origOpts.threshold : 0],
-        },
-      });
-    };
-    WrappedIntersectionObserver.__agyAntiFoldWrapped = true;
-    WrappedIntersectionObserver.prototype = NativeIO.prototype;
+  function createChatAntiFoldController() {
     try {
-      window.IntersectionObserver = WrappedIntersectionObserver;
-      antiFoldIoState.installed = true;
+      if (document.documentElement) document.documentElement.removeAttribute('data-agy-antifold');
     } catch (_) {}
-  }
-
-  function createChatAntiFoldController(settings) {
-    antiFoldIoState.active = Boolean(settings && settings.antiFoldHistory !== false);
-    installEarlyAntiFoldIoHook();
-
-    function syncRootAttr() {
-      try {
-        if (document.documentElement) {
-          document.documentElement.setAttribute('data-agy-antifold', antiFoldIoState.active ? '1' : '0');
-        }
-      } catch (_) {}
-    }
-
-    function resetForRoute() {
-      const curPath = (window.location && window.location.pathname) || '';
-      if (curPath !== antiFoldIoState.lastPath) {
-        resetAntiFoldRouteState(curPath);
-      }
-    }
-
-    syncRootAttr();
-
     return {
-      setEnabled: (enabled) => {
-        antiFoldIoState.active = Boolean(enabled);
-        if (!antiFoldIoState.active) antiFoldIoState.latchedTargets.clear();
-        syncRootAttr();
-      },
-      onRouteChange: () => {
-        resetForRoute();
-        syncRootAttr();
-      },
+      setEnabled: () => {},
+      onRouteChange: () => {},
       onChatMutation: () => {},
       getStats: () => ({
-        enabled: antiFoldIoState.active,
-        ioWrapped: antiFoldIoState.installed,
-        latchedCount: antiFoldIoState.latchedTargets.size,
-        boostedObsCount: antiFoldIoState.boostedObsCount,
-        plainObsCount: antiFoldIoState.plainObsCount,
-        suppressedCount: antiFoldIoState.suppressedCount,
-        preloadTopPx: ANTI_FOLD_PRELOAD_TOP_PX,
+        enabled: false,
+        ioWrapped: false,
+        latchedCount: 0,
+        boostedObsCount: 0,
+        plainObsCount: 0,
+        suppressedCount: 0,
+        preloadTopPx: 0,
       }),
       destroy: () => {
-        antiFoldIoState.active = false;
-        antiFoldIoState.latchedTargets.clear();
         try {
           if (document.documentElement) document.documentElement.removeAttribute('data-agy-antifold');
-          if (antiFoldIoState.installed && antiFoldIoState.NativeIO) {
-            window.IntersectionObserver = antiFoldIoState.NativeIO;
-            antiFoldIoState.installed = false;
-          }
         } catch (_) {}
       },
     };
@@ -9224,7 +8919,6 @@
           }
         : null;
       out.antiFold = antiFoldCtrl ? antiFoldCtrl.getStats() : null;
-      out.ioLog = antiFoldIoState.ioLogList.slice(0, 12);
     } catch (e) {
       out.err = String(e);
     }
@@ -9512,13 +9206,6 @@
       },
     };
   }
-
-  // Install IntersectionObserver anti-fold hook immediately before DOMContentLoaded/app mount
-  try {
-    const initialCfg = loadSettings();
-    antiFoldIoState.active = initialCfg.antiFoldHistory !== false;
-    installEarlyAntiFoldIoHook();
-  } catch (_) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootstrap, { once: true });

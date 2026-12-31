@@ -165,10 +165,26 @@ function createMockDomSandbox() {
         this.parentNode = null;
         this.parentElement = null;
       },
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent() {
+      _listeners: new Map(),
+      addEventListener(type, fn) {
+        if (!this._listeners.has(type)) this._listeners.set(type, []);
+        this._listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const list = this._listeners.get(type);
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx !== -1) list.splice(idx, 1);
+      },
+      dispatchEvent(ev) {
+        const list = this._listeners.get(ev && ev.type);
+        if (list) {
+          for (const fn of list.slice()) fn(ev);
+        }
         return true;
+      },
+      click() {
+        this.dispatchEvent({ type: 'click', target: this, stopPropagation() {}, preventDefault() {} });
       },
       querySelector() {
         return null;
@@ -272,6 +288,7 @@ function createMockDomSandbox() {
     visibilityState: 'visible',
     hidden: false,
     createElement: (tag) => makeElement(tag),
+    createElementNS: (_ns, tag) => makeElement(tag),
     createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt) }),
     getElementById: () => null,
     querySelector: () => null,
@@ -417,7 +434,7 @@ await test('Zero innerHTML/eval/new Function and zero destructive host CSS/DOM o
 await test('Worker /health, /, and /studio v4.1 Christmas + JSON Lab routes respond cleanly', async () => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '4.1.1-beta.10');
+  assert.equal(health.version, '4.1.1-beta.11');
   assert.ok(health.sizes.srLoaderBytes < 2200);
   assert.ok(health.sizes.srElementsLoaderBytes < 2200);
 
@@ -589,13 +606,13 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     {
       rel: 'userscript/gemini-chan-elements.user.js',
       key: '__AGY_GEMINI_ELEMENTS_V1__',
-      expectedVersion: '2.1.1-beta.10',
+      expectedVersion: '2.1.1-beta.11',
       setThemeMethod: 'setTheme',
     },
     {
       rel: 'userscript/antigravity-remote-snow.user.js',
       key: '__AGY_REMOTE_SNOW_FX_V1__',
-      expectedVersion: '4.1.1-beta.10',
+      expectedVersion: '4.1.1-beta.11',
       setThemeMethod: 'setElementTheme',
     },
   ];
@@ -789,6 +806,11 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
       mockOklchSidebarItem,
       mockOklchActivePill,
     ];
+    win.document.body.appendChild(mockComposer);
+    win.document.querySelectorAll = (sel) => {
+      if (typeof sel === 'string' && sel.includes('.surface-composer')) return [mockComposer];
+      return [];
+    };
     win.document.body.querySelectorAll = (sel) => {
       if (sel === 'iframe') return [mockSandboxedIframe, mockSameOriginIframe];
       if (typeof sel === 'string' && (sel.includes('agent-embed') || sel.includes('img') || sel.includes('svg'))) {
@@ -1007,78 +1029,60 @@ await test('v4.1 Agent /theme parser, XSS sanitization, Christmas theme, i18n, f
     assert.equal(mockIframeTitle.getAttribute('data-agy-emb-ink'), 'primary', `${t.rel} must rescue dark text inside accessible iframe`);
     assert.equal(mockIframePianoKey.getAttribute('data-agy-emb-ctrl'), null, `${t.rel} must preserve piano keys inside interactive music widget`);
 
-    // Long-context Anti-Fold IntersectionObserver: top preload boost + upper-exit latch (while bottom sentinel stays untouched!)
-    assert.equal(win.document.documentElement.getAttribute('data-agy-antifold'), '1', `${t.rel} should enable data-agy-antifold=1 by default`);
+    // Native IntersectionObserver MUST NEVER be monkey-patched (protects iPhone/iPad chat virtualizer & scrolling!)
+    assert.equal(win.document.documentElement.getAttribute('data-agy-antifold'), null, `${t.rel} must NOT set data-agy-antifold override`);
     const afStats = api.getAntiFoldStats();
-    assert.equal(afStats.enabled, true);
-    assert.equal(afStats.ioWrapped, true);
-    const mockTurnContainer = win.document.createElement('div');
-    mockTurnContainer.setAttribute('data-testid', 'turn-cards-container');
-    win.document.body.appendChild(mockTurnContainer);
-    const mockTurnCard = win.document.createElement('div');
-    mockTurnCard.textContent = 'Older message turn';
-    mockTurnContainer.appendChild(mockTurnCard);
-    const mockBottomSentinel = win.document.createElement('div');
-    mockBottomSentinel.setAttribute('data-testid', 'bottom-sentinel');
-    mockTurnContainer.appendChild(mockBottomSentinel);
+    assert.equal(afStats.ioWrapped, false, `${t.rel} must NOT wrap window.IntersectionObserver`);
+    assert.equal(win.IntersectionObserver.name, 'MockNativeIO', `${t.rel} must leave native window.IntersectionObserver untouched`);
 
-    const receivedEvents = [];
-    const testObs = new win.IntersectionObserver((entries) => {
-      for (const e of entries) receivedEvents.push({ target: e.target, isIntersecting: e.isIntersecting });
-    }, { rootMargin: '100px 0px 0px 0px' });
-    testObs.observe(mockTurnCard);
-    testObs.observe(mockBottomSentinel);
-    const boostedNative = nativeIOInstances.find((inst) => inst.observed.includes(mockTurnCard));
-    const plainNative = nativeIOInstances.find((inst) => inst.observed.includes(mockBottomSentinel));
-    assert.ok(boostedNative, `${t.rel} must route chat turns to top-boosted IntersectionObserver`);
-    assert.equal(boostedNative.rootMargin, '1800px 0px 0px 0px', `${t.rel} must boost ONLY top rootMargin to 1800px while preserving bottom 0px`);
-    assert.ok(plainNative && plainNative.rootMargin === '100px 0px 0px 0px', `${t.rel} must keep bottom sentinel on unmodified observer`);
-    // Top load-older sentinel MUST get boosted margin but MUST NOT suppress isIntersecting:false so multi-page loading keeps firing
-    const mockTopSentinel = win.document.createElement('div');
-    mockTopSentinel.setAttribute('data-testid', 'load-older-sentinel');
-    mockTurnContainer.appendChild(mockTopSentinel);
-    testObs.observe(mockTopSentinel);
-    boostedNative._cb([{ target: mockTopSentinel, isIntersecting: true, boundingClientRect: { bottom: 10 }, rootBounds: { top: 0 } }]);
-    boostedNative._cb([{ target: mockTopSentinel, isIntersecting: false, boundingClientRect: { bottom: -100 }, rootBounds: { top: 0 } }]);
-    assert.equal(
-      receivedEvents.filter((e) => e.target === mockTopSentinel).length,
-      2,
-      `${t.rel} must NOT suppress false transitions on top load-older sentinels`
-    );
-    // Simulate turn entering viewport -> latched -> then scrolling back down (exiting ABOVE viewport) -> MUST be suppressed!
-    boostedNative._cb([{ target: mockTurnCard, isIntersecting: true, boundingClientRect: { bottom: 200 }, rootBounds: { top: 0 } }]);
-    boostedNative._cb([{ target: mockTurnCard, isIntersecting: false, boundingClientRect: { bottom: -120 }, rootBounds: { top: 0 } }]);
-    assert.equal(
-      receivedEvents.filter((e) => e.target === mockTurnCard).length,
-      1,
-      `${t.rel} must suppress isIntersecting:false when an already-seen turn scrolls above viewport`
-    );
-    // Bottom 600px bidirectional sliding-window sentinel MUST ALWAYS stay on unmodified plain IO and NEVER be suppressed!
-    const mockTailTurn = win.document.createElement('div');
-    mockTailTurn.textContent = 'Latest turn content';
-    mockTailTurn.getBoundingClientRect = () => ({ left: 320, top: 600, right: 1100, bottom: 760, width: 780, height: 160 });
-    mockTurnContainer.appendChild(mockTailTurn);
-    const mockBotWinSentinel = win.document.createElement('div');
-    mockBotWinSentinel.getBoundingClientRect = () => ({ left: 320, top: 760, right: 1100, bottom: 761, width: 780, height: 1 });
-    mockTurnContainer.appendChild(mockBotWinSentinel);
-    const mockAfterSpacer = win.document.createElement('div');
-    mockTurnContainer.appendChild(mockAfterSpacer);
-    const botWinEvents = [];
-    const botWinObs = new win.IntersectionObserver((entries) => {
-      for (const e of entries) botWinEvents.push(e.isIntersecting);
-    }, { rootMargin: '600px 0px' });
-    botWinObs.observe(mockBotWinSentinel);
-    const botWinNative = nativeIOInstances.find((inst) => inst.observed.includes(mockBotWinSentinel));
-    assert.ok(botWinNative && botWinNative.rootMargin === '600px 0px', `${t.rel} must keep 600px bottom window sentinel on unmodified plain observer`);
-    botWinNative._cb([{ target: mockBotWinSentinel, isIntersecting: true, boundingClientRect: { bottom: 900 }, rootBounds: { top: 0 } }]);
-    assert.equal(botWinEvents.length, 1, `${t.rel} must NEVER suppress bottom 600px window sentinel (prevents Jump-to-Top blank-bottom bug)`);
-    // Bottom sentinel exiting viewport MUST still fire normally so autoscroll & jump-to-bottom button stay accurate!
-    plainNative._cb([{ target: mockBottomSentinel, isIntersecting: false, boundingClientRect: { bottom: 900 }, rootBounds: { top: 0 } }]);
-    assert.equal(
-      receivedEvents.filter((e) => e.target === mockBottomSentinel && e.isIntersecting === false).length,
-      1,
-      `${t.rel} must NOT suppress bottom scroll sentinel transitions`
-    );
+    // Multi-tab floating popover click regression test (catches missing helpers like clamp on Tab 2!)
+    const walkNodes = (root, out = []) => {
+      if (!root || typeof root !== 'object') return out;
+      out.push(root);
+      if (Array.isArray(root.children)) {
+        for (const ch of root.children) walkNodes(ch, out);
+      }
+      return out;
+    };
+    const findNodesByClass = (root, cls) =>
+      walkNodes(root).filter((n) => typeof n.className === 'string' && n.className.split(/\s+/).includes(cls));
+    const triggerBtn =
+      walkNodes(win.document.body).find(
+        (n) => n.id === 'agy-el-fab' || (typeof n.className === 'string' && n.className.split(/\s+/).includes('agy-us-ctrl-btn'))
+      ) || null;
+    assert.ok(triggerBtn, `${t.rel} must mount popover trigger button`);
+    triggerBtn.click();
+    const popClass = t.key === '__AGY_REMOTE_SNOW_FX_V1__' ? 'agy-us-popover' : 'agy-el-popover';
+    const tabClass = t.key === '__AGY_REMOTE_SNOW_FX_V1__' ? 'agy-us-tab' : 'agy-el-tab';
+    const eqClass = t.key === '__AGY_REMOTE_SNOW_FX_V1__' ? 'agy-us-dot-eq' : 'agy-el-dot-eq';
+    let activePop = findNodesByClass(win.document.body, popClass)[0];
+    assert.ok(activePop, `${t.rel} must open popover on trigger click`);
+    const initialTabs = findNodesByClass(activePop, tabClass);
+    assert.ok(initialTabs.length >= 2, `${t.rel} popover must render at least 2 tabs`);
+    // Click Tab 2 (FX / Options), verify popover stays open and renders 16-column dot-matrix equalizer
+    initialTabs[1].click();
+    activePop = findNodesByClass(win.document.body, popClass)[0];
+    assert.ok(activePop, `${t.rel} popover must stay open when switching to Tab 2 (no crash!)`);
+    const eqNodes = findNodesByClass(activePop, eqClass);
+    assert.equal(eqNodes.length, 1, `${t.rel} Tab 2 must render dot-matrix equalizer`);
+    assert.equal(eqNodes[0].children.length, 16, `${t.rel} dot-matrix equalizer must have 16 columns`);
+    // Click Tab 3 (Pet) if present, then switch back to Tab 1 (Theme) and close/reopen cleanly
+    const tab2Tabs = findNodesByClass(activePop, tabClass);
+    if (tab2Tabs.length >= 3) {
+      tab2Tabs[2].click();
+      activePop = findNodesByClass(win.document.body, popClass)[0];
+      assert.ok(activePop, `${t.rel} popover must stay open when switching to Tab 3`);
+    }
+    const backTabs = findNodesByClass(activePop, tabClass);
+    backTabs[0].click();
+    activePop = findNodesByClass(win.document.body, popClass)[0];
+    assert.ok(activePop, `${t.rel} popover must switch back to Tab 1 cleanly`);
+    // Close via trigger button and verify reopening works
+    triggerBtn.click();
+    assert.equal(findNodesByClass(win.document.body, popClass).length, 0, `${t.rel} popover must close on second trigger click`);
+    triggerBtn.click();
+    assert.equal(findNodesByClass(win.document.body, popClass).length, 1, `${t.rel} popover must reopen cleanly after switching tabs`);
+    triggerBtn.click();
 
     // Same-theme idempotency: repeat rescan MUST NOT strip/re-add attributes (prevents center logo & button flicker!)
     let strippedDuringSameTheme = false;
